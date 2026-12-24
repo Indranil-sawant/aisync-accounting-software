@@ -132,7 +132,7 @@
                   <a href="{% url 'payments:screenshot' pmt.pk %}" target="_blank" class="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-blue-600 font-medium hover:bg-slate-50">View Proof</a>
                   <button type="submit" form="delete-shot-{{ pmt.pk }}" class="px-2.5 py-1 rounded-md bg-white border border-rose-200 text-rose-600 font-medium hover:bg-rose-50">Remove</button>
                 {% endif %}
-                <input type="file" form="replace-shot-{{ pmt.pk }}" name="screenshot" accept=".png,.jpg,.jpeg,.webp" required class="text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border file:border-slate-200 file:text-xs file:font-medium file:bg-white file:text-slate-700 hover:file:bg-slate-50">
+                <input type="file" form="replace-shot-{{ pmt.pk }}" name="screenshot" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" required class="w-full sm:w-auto min-w-0 text-[11px] text-slate-600 file:mr-2 file:py-1.5 file:px-2.5 file:rounded-md file:border file:border-slate-200 file:text-xs file:font-medium file:bg-white file:text-slate-700 hover:file:bg-slate-50">
                 <button type="submit" form="replace-shot-{{ pmt.pk }}" class="px-2.5 py-1 rounded-md bg-slate-900 text-white font-medium hover:bg-slate-800">
                   {% if pmt.screenshot_path %}Replace Proof{% else %}Upload Proof{% endif %}
                 </button>
@@ -149,7 +149,7 @@
             <label class="block text-xs font-medium text-slate-700 mb-1.5">
               {% if invoice and invoice.payments.exists %}Record Additional Payment (Optional){% else %}Payment Status on Save{% endif %}
             </label>
-            <div class="grid grid-cols-3 gap-2" id="payment-mode-group">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2" id="payment-mode-group">
               <label class="cursor-pointer">
                 <input type="radio" name="initial_payment_mode" value="unpaid" checked class="sr-only peer">
                 <div class="text-center py-2 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white transition-colors">

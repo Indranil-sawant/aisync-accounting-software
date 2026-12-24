@@ -17,7 +17,7 @@
     </div>
 
     <div class="md:col-span-1 flex md:justify-end md:pt-6">
-      <button type="button" class="remove-row-btn inline-flex items-center justify-center rounded-md px-2.5 py-1.5 text-xs font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors" title="Remove item">
+      <button type="button" class="remove-row-btn min-h-[44px] min-w-[44px] md:min-h-0 md:min-w-0 inline-flex items-center justify-center rounded-md px-2.5 py-1.5 text-sm md:text-xs font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition-colors" aria-label="Remove item" title="Remove item">
         &times;
       </button>
     </div>
@@ -36,7 +36,7 @@
     <!-- Fixed fields -->
     <div class="fixed-field col-span-1 sm:col-span-2">
       <label class="block text-xs font-medium text-slate-600 mb-1">Qty</label>
-      <input type="number" step="0.01" min="0" name="item_quantity" value="{% if item %}{{ item.quantity }}{% else %}1{% endif %}" class="form-input text-sm tabular-nums">
+      <input type="number" inputmode="decimal" step="0.01" min="0" name="item_quantity" value="{% if item %}{{ item.quantity }}{% else %}1{% endif %}" class="form-input text-sm tabular-nums">
     </div>
     <div class="fixed-field col-span-1 sm:col-span-2">
       <label class="block text-xs font-medium text-slate-600 mb-1">Unit</label>
@@ -44,17 +44,17 @@
     </div>
     <div class="fixed-field col-span-2 sm:col-span-3">
       <label class="block text-xs font-medium text-slate-600 mb-1">Price ({{ currency_symbol }})</label>
-      <input type="number" step="0.01" min="0" name="item_unit_price" value="{% if item %}{{ item.unit_price }}{% else %}0.00{% endif %}" class="form-input text-sm tabular-nums" placeholder="0.00">
+      <input type="number" inputmode="decimal" step="0.01" min="0" name="item_unit_price" value="{% if item %}{{ item.unit_price }}{% else %}0.00{% endif %}" class="form-input text-sm tabular-nums" placeholder="0.00">
     </div>
 
     <!-- Hourly fields -->
     <div class="hourly-field hidden col-span-1 sm:col-span-3">
       <label class="block text-xs font-medium text-slate-600 mb-1">Hours</label>
-      <input type="number" step="0.01" min="0" name="item_hours" value="{% if item %}{{ item.hours }}{% else %}0{% endif %}" class="form-input text-sm tabular-nums" placeholder="0">
+      <input type="number" inputmode="decimal" step="0.01" min="0" name="item_hours" value="{% if item %}{{ item.hours }}{% else %}0{% endif %}" class="form-input text-sm tabular-nums" placeholder="0">
     </div>
     <div class="hourly-field hidden col-span-1 sm:col-span-4">
       <label class="block text-xs font-medium text-slate-600 mb-1">Hourly Rate ({{ currency_symbol }}/hr)</label>
-      <input type="number" step="0.01" min="0" name="item_hourly_rate" value="{% if item %}{{ item.hourly_rate }}{% else %}0.00{% endif %}" class="form-input text-sm tabular-nums" placeholder="0.00">
+      <input type="number" inputmode="decimal" step="0.01" min="0" name="item_hourly_rate" value="{% if item %}{{ item.hourly_rate }}{% else %}0.00{% endif %}" class="form-input text-sm tabular-nums" placeholder="0.00">
     </div>
 
     <div class="col-span-2 sm:col-span-2 text-right">

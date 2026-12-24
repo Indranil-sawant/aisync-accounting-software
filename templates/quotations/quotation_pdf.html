@@ -4,6 +4,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ quotation.quotation_number }}</title>
   <style>
     @page {
@@ -28,9 +29,9 @@
     }
     .sheet {
       background: #ffffff;
-      {% if is_preview %}max-width: 210mm; margin: 0 auto; padding: 14mm; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08); border-radius: 6px;{% endif %}
+      {% if is_preview %}max-width: 210mm; width: 100%; overflow-x: auto; margin: 0 auto; padding: 14mm; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08); border-radius: 6px;{% endif %}
     }
-    .preview-bar { max-width: 210mm; margin: 0 auto 14px auto; display: flex; justify-content: space-between; align-items: center; }
+    .preview-bar { max-width: 210mm; margin: 0 auto 14px auto; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
     .btn { display: inline-block; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; }
     .btn-dark { background: #0f172a; color: #ffffff; border-color: #0f172a; }
     @media print { .preview-bar { display: none !important; } body { background: #ffffff; padding: 0; } .sheet { box-shadow: none; padding: 0; } }

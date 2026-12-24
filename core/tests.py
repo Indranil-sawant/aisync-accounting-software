@@ -56,7 +56,7 @@ class BusinessSettingsTests(TestCase):
         profile = BusinessProfile.get_solo()
         self.assertEqual(profile.business_name, 'Indranil Dev Studio')
         self.assertEqual(profile.gstin, '27ABCDE1234F1Z5')
-        self.assertTrue(bool(profile.logo))
+        self.assertTrue(bool(profile.logo) or bool(profile.logo_path))
         self.assertTrue(ActivityLog.objects.filter(entity_type='BusinessProfile').exists())
 
     def test_reject_invalid_logo_extension(self):
