@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}403 Forbidden{% endblock %}
+{% block content %}
+<div class="card p-8 max-w-md mx-auto mt-12 text-center">
+  <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Error 403</p>
+  <h2 class="text-xl font-semibold text-slate-900 mt-2">Access Denied</h2>
+  <p class="text-sm text-slate-600 mt-2">You do not have permission to view this resource.</p>
+  <a href="{% url 'dashboard:index' %}" class="btn-primary mt-6">Back to Dashboard</a>
+</div>
+{% endblock %}

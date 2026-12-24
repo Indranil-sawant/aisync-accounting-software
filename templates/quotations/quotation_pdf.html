@@ -1,0 +1,150 @@
+{% load currency_tags %}
+{% with biz=quotation.business_snapshot cli=quotation.client_snapshot %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ quotation.quotation_number }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 14mm 18mm 14mm;
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: 'DejaVu Sans', Arial, sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DejaVu Sans', Arial, Helvetica, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.45;
+      color: #0f172a;
+      margin: 0;
+      padding: {% if is_preview %}24px{% else %}0{% endif %};
+      background: {% if is_preview %}#f1f5f9{% else %}#ffffff{% endif %};
+    }
+    .sheet {
+      background: #ffffff;
+      {% if is_preview %}max-width: 210mm; margin: 0 auto; padding: 14mm; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08); border-radius: 6px;{% endif %}
+    }
+    .preview-bar { max-width: 210mm; margin: 0 auto 14px auto; display: flex; justify-content: space-between; align-items: center; }
+    .btn { display: inline-block; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; }
+    .btn-dark { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+    @media print { .preview-bar { display: none !important; } body { background: #ffffff; padding: 0; } .sheet { box-shadow: none; padding: 0; } }
+    .accent-bar { height: 4px; background: {{ biz.brand_color|default:business_profile.brand_color|default:"#0f172a" }}; margin-bottom: 16px; border-radius: 2px; }
+    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+    .header-table td { vertical-align: top; }
+    .logo { max-height: 52px; max-width: 160px; margin-bottom: 6px; object-fit: contain; }
+    .biz-name { font-size: 15pt; font-weight: 700; margin: 0; }
+    .doc-title { font-size: 20pt; font-weight: 700; color: {{ biz.brand_color|default:business_profile.brand_color|default:"#0f172a" }}; text-align: right; margin: 0 0 6px 0; }
+    .muted { color: #475569; font-size: 8.5pt; }
+    .meta-table { margin-left: auto; border-collapse: collapse; font-size: 9pt; }
+    .meta-table td { padding: 2px 0 2px 14px; text-align: right; }
+    .box { border: 1px solid #e2e8f0; padding: 10px 12px; border-radius: 4px; margin-bottom: 12px; font-size: 8.5pt; page-break-inside: avoid; }
+    .section-label { font-size: 7.5pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 4px; }
+    .items-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    .items-table thead { display: table-header-group; }
+    .items-table th { background: {{ biz.brand_color|default:business_profile.brand_color|default:"#0f172a" }}; color: #ffffff; font-size: 8pt; padding: 7px 8px; text-align: left; }
+    .items-table th.num, .items-table td.num { text-align: right; }
+    .items-table td { padding: 8px; border-bottom: 1px solid #e2e8f0; vertical-align: top; font-size: 9pt; }
+    .items-table tr { page-break-inside: avoid; }
+    .totals-table { width: 45%; margin-left: auto; border-collapse: collapse; font-size: 9pt; page-break-inside: avoid; }
+    .totals-table td { padding: 4px 6px; }
+    .totals-table td.val { text-align: right; font-weight: 500; }
+    .totals-table tr.grand td { border-top: 2px solid #0f172a; border-bottom: 2px solid #0f172a; font-size: 10.5pt; font-weight: 700; padding: 7px 6px; }
+    .pre { white-space: pre-line; }
+  </style>
+</head>
+<body>
+  {% if is_preview %}
+  <div class="preview-bar">
+    <a href="{% url 'quotations:detail' quotation.pk %}" class="btn">&larr; Back to Quotation</a>
+    <div style="display:flex;gap:8px;">
+      <button onclick="window.print()" class="btn">Print</button>
+      <a href="{% url 'quotations:pdf' quotation.pk %}" class="btn btn-dark">Download PDF</a>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="sheet">
+    <div class="accent-bar"></div>
+    <table class="header-table">
+      <tr>
+        <td style="width: 55%;">
+          {% if logo_src %}
+            <img src="{{ logo_src }}" alt="Logo" class="logo">
+          {% elif is_preview and business_profile.logo %}
+            <img src="{{ business_profile.logo.url }}" alt="Logo" class="logo">
+          {% endif %}
+          <p class="biz-name">{{ biz.business_name|default:business_profile.business_name }}</p>
+          <div class="muted pre" style="margin-top:4px;">{{ biz.full_address|default:business_profile.full_address }}</div>
+          <div class="muted">{{ biz.email|default:business_profile.email }} {% if biz.phone or business_profile.phone %}· {{ biz.phone|default:business_profile.phone }}{% endif %}</div>
+        </td>
+        <td style="width: 45%;">
+          <h1 class="doc-title">QUOTATION</h1>
+          <table class="meta-table">
+            <tr><td class="muted">Quotation #:</td><td><strong>{{ quotation.quotation_number }}</strong></td></tr>
+            <tr><td class="muted">Issue Date:</td><td><strong>{{ quotation.issue_date }}</strong></td></tr>
+            {% if quotation.valid_until %}<tr><td class="muted">Valid Until:</td><td><strong>{{ quotation.valid_until }}</strong></td></tr>{% endif %}
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <div class="box">
+      <div class="section-label">Prepared For</div>
+      <div style="font-weight:700; font-size:10pt;">{{ cli.display_name|default:quotation.client.display_name }}</div>
+      <div class="muted pre">{{ cli.full_address|default:quotation.client.full_address }}</div>
+      {% if quotation.title %}<div style="margin-top:6px;"><strong>Proposal:</strong> {{ quotation.title }}</div>{% endif %}
+    </div>
+
+    {% if quotation.project_scope %}
+    <div class="box"><div class="section-label">Project Scope</div><div class="pre muted">{{ quotation.project_scope }}</div></div>
+    {% endif %}
+    {% if quotation.deliverables %}
+    <div class="box"><div class="section-label">Deliverables</div><div class="pre muted">{{ quotation.deliverables }}</div></div>
+    {% endif %}
+
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th style="width: 6%;">#</th>
+          <th style="width: 48%;">Description</th>
+          <th class="num" style="width: 14%;">Qty / Hrs</th>
+          <th class="num" style="width: 12%;">Tax</th>
+          <th class="num" style="width: 20%;">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in quotation.items.all %}
+        <tr>
+          <td>{{ forloop.counter }}</td>
+          <td class="pre">{{ item.description }}</td>
+          <td class="num">{% if item.billing_mode == 'hourly' %}{{ item.hours }} hrs{% else %}{{ item.quantity }} {{ item.unit }}{% endif %}</td>
+          <td class="num">{% if quotation.tax_mode != 'none' %}{{ item.gst_rate }}%{% else %}—{% endif %}</td>
+          <td class="num" style="font-weight:600;">{{ item.line_total|inr:currency_symbol }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <table class="totals-table">
+      <tr><td>Subtotal</td><td class="val">{{ quotation.subtotal|inr:currency_symbol }}</td></tr>
+      {% if quotation.discount_total > 0 %}<tr><td>Discount</td><td class="val">-{{ quotation.discount_total|inr:currency_symbol }}</td></tr>{% endif %}
+      {% if quotation.tax_total > 0 %}<tr><td>Total GST</td><td class="val">{{ quotation.tax_total|inr:currency_symbol }}</td></tr>{% endif %}
+      <tr class="grand"><td>Total Estimate</td><td class="val">{{ quotation.grand_total|inr:currency_symbol }}</td></tr>
+    </table>
+
+    {% if quotation.payment_milestones %}
+    <div class="box" style="margin-top:14px;"><div class="section-label">Payment Milestones</div><div class="pre muted">{{ quotation.payment_milestones }}</div></div>
+    {% endif %}
+    {% if quotation.terms_and_conditions %}
+    <div class="box"><div class="section-label">Terms &amp; Conditions</div><div class="pre muted">{{ quotation.terms_and_conditions }}</div></div>
+    {% endif %}
+  </div>
+</body>
+</html>
+{% endwith %}

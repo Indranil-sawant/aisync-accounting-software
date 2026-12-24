@@ -1,0 +1,586 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}{% if is_edit %}Edit {{ invoice.invoice_number }}{% else %}New Invoice{% endif %}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit {{ invoice.invoice_number }}{% else %}New Invoice{% endif %}{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" id="invoice-builder-form" class="space-y-6">
+  {% csrf_token %}
+
+  <!-- Top Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">
+        {% if is_edit %}Edit Draft {{ invoice.invoice_number }}{% else %}Create Invoice{% endif %}
+      </h2>
+      <p class="text-sm text-slate-500 mt-0.5">Fast, structured billing with automatic GST &amp; payment tracking.</p>
+    </div>
+    <a href="{% url 'invoicing:list' %}" class="btn-secondary text-xs self-start sm:self-auto">&larr; Back to Invoices</a>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <!-- Left Main Column (8 cols) -->
+    <div class="lg:col-span-8 space-y-6">
+
+      <!-- Step 1: Client & Schedule -->
+      <div class="card p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div class="flex items-center gap-2.5">
+            <span class="h-6 w-6 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center">1</span>
+            <h3 class="text-sm font-semibold text-slate-900">Client &amp; Schedule</h3>
+          </div>
+          <a href="{% url 'clients:create' %}" class="text-xs font-medium text-blue-600 hover:underline">+ New Client</a>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Client *</label>
+            {{ form.client }}
+            {% if form.client.errors %}<p class="text-xs text-red-600 mt-1">{{ form.client.errors|join:", " }}</p>{% endif %}
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Project (Optional)</label>
+            {{ form.project }}
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Issue Date *</label>
+            {{ form.issue_date }}
+          </div>
+          <div>
+            <div class="flex items-center justify-between mb-1">
+              <label class="block text-xs font-medium text-slate-700">Due Date</label>
+              <div class="flex items-center gap-1">
+                <button type="button" data-due-days="0" class="due-chip px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200">Today</button>
+                <button type="button" data-due-days="7" class="due-chip px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200">+7d</button>
+                <button type="button" data-due-days="15" class="due-chip px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200">+15d</button>
+                <button type="button" data-due-days="30" class="due-chip px-1.5 py-0.5 text-[10px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200">+30d</button>
+              </div>
+            </div>
+            {{ form.due_date }}
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Services & Line Items -->
+      <div class="card overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="h-6 w-6 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center">2</span>
+            <h3 class="text-sm font-semibold text-slate-900">Services &amp; Deliverables</h3>
+          </div>
+          <button type="button" id="add-item-btn" class="btn-secondary text-xs py-1.5 px-3">+ Add Item</button>
+        </div>
+
+        <div id="items-container" class="divide-y divide-slate-200">
+          {% for item in items %}
+            {% include "invoicing/_builder_row.html" with item=item services=services %}
+          {% empty %}
+            {% include "invoicing/_builder_row.html" with item=None services=services %}
+          {% endfor %}
+        </div>
+      </div>
+
+      <!-- Step 3: Tax, Adjustments & Payment Status -->
+      <div class="card p-6 space-y-5">
+        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+          <span class="h-6 w-6 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center">3</span>
+          <h3 class="text-sm font-semibold text-slate-900">Tax, Adjustments &amp; Payment Status</h3>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Tax Mode</label>
+            {{ form.tax_mode }}
+          </div>
+          <div id="supply-type-wrap">
+            <label class="block text-xs font-medium text-slate-700 mb-1">GST Supply Type</label>
+            {{ form.supply_type }}
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Invoice Discount Type</label>
+            {{ form.discount_type }}
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Invoice Discount Value</label>
+            {{ form.discount_value }}
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Additional Charges Label</label>
+            {{ form.additional_charges_label }}
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Additional Charges ({{ currency_symbol }})</label>
+            {{ form.additional_charges }}
+          </div>
+        </div>
+
+        <!-- Recorded Payments & Proofs (when editing an invoice with existing payments) -->
+        {% if invoice and invoice.payments.exists %}
+        <div class="pt-4 border-t border-slate-100 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Recorded Payments &amp; Proofs</h4>
+            <span class="text-xs font-medium text-emerald-700 tabular-nums">Paid so far: {{ invoice.amount_paid|inr:currency_symbol }}</span>
+          </div>
+          <div class="divide-y divide-slate-200 border border-slate-200 rounded-lg bg-slate-50/50">
+            {% for pmt in invoice.payments.all %}
+            <div class="p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+              <div>
+                <div class="font-semibold text-slate-900 tabular-nums">{{ pmt.amount|inr:currency_symbol }} · {{ pmt.get_method_display }}</div>
+                <div class="text-slate-500 mt-0.5">{{ pmt.payment_date }}{% if pmt.transaction_reference %} · Ref: {{ pmt.transaction_reference }}{% endif %}</div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                {% if pmt.screenshot_path %}
+                  <a href="{% url 'payments:screenshot' pmt.pk %}" target="_blank" class="px-2.5 py-1 rounded-md bg-white border border-slate-200 text-blue-600 font-medium hover:bg-slate-50">View Proof</a>
+                  <button type="submit" form="delete-shot-{{ pmt.pk }}" class="px-2.5 py-1 rounded-md bg-white border border-rose-200 text-rose-600 font-medium hover:bg-rose-50">Remove</button>
+                {% endif %}
+                <input type="file" form="replace-shot-{{ pmt.pk }}" name="screenshot" accept=".png,.jpg,.jpeg,.webp" required class="text-[11px] text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-md file:border file:border-slate-200 file:text-xs file:font-medium file:bg-white file:text-slate-700 hover:file:bg-slate-50">
+                <button type="submit" form="replace-shot-{{ pmt.pk }}" class="px-2.5 py-1 rounded-md bg-slate-900 text-white font-medium hover:bg-slate-800">
+                  {% if pmt.screenshot_path %}Replace Proof{% else %}Upload Proof{% endif %}
+                </button>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endif %}
+
+        <!-- Payment Received (Optional) -->
+        <div class="pt-4 border-t border-slate-100 space-y-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">
+              {% if invoice and invoice.payments.exists %}Record Additional Payment (Optional){% else %}Payment Status on Save{% endif %}
+            </label>
+            <div class="grid grid-cols-3 gap-2" id="payment-mode-group">
+              <label class="cursor-pointer">
+                <input type="radio" name="initial_payment_mode" value="unpaid" checked class="sr-only peer">
+                <div class="text-center py-2 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 peer-checked:border-slate-900 peer-checked:bg-slate-900 peer-checked:text-white transition-colors">
+                  {% if invoice and invoice.payments.exists %}No New Payment{% else %}Unpaid{% endif %}
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="initial_payment_mode" value="partial" class="sr-only peer">
+                <div class="text-center py-2 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white transition-colors">
+                  Partially Paid
+                </div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="initial_payment_mode" value="paid" class="sr-only peer">
+                <div class="text-center py-2 px-3 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 peer-checked:border-emerald-600 peer-checked:bg-emerald-600 peer-checked:text-white transition-colors">
+                  Paid in Full
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <div id="immediate-payment-fields" class="hidden p-4 rounded-lg border border-slate-200 bg-slate-50/70 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div id="partial-amount-wrap" class="hidden">
+                <label class="block text-xs font-medium text-slate-700 mb-1">Amount Paid Now ({{ currency_symbol }}) *</label>
+                <input type="number" step="0.01" min="0.01" name="payment_amount" id="id_payment_amount" placeholder="0.00" class="form-input text-sm tabular-nums">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Payment Method</label>
+                <select name="payment_method" class="form-select text-sm">
+                  {% for val, label in payment_methods %}
+                    <option value="{{ val }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">Payment Date</label>
+                <input type="date" name="payment_date" value="{{ today_str }}" class="form-input text-sm">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 mb-1">UTR / Reference ID</label>
+                <input type="text" name="payment_reference" placeholder="Optional" class="form-input text-sm">
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1">Payment Proof / Screenshot (Optional, PNG/JPG/WEBP)</label>
+              <input type="file" name="payment_screenshot" accept=".png,.jpg,.jpeg,.webp" class="form-input text-xs">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 4: Notes & Terms -->
+      <div class="card p-6 space-y-4">
+        <div class="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+          <span class="h-6 w-6 rounded-full bg-slate-900 text-white text-xs font-semibold flex items-center justify-center">4</span>
+          <h3 class="text-sm font-semibold text-slate-900">Notes &amp; Terms</h3>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Notes to Client</label>
+          {{ form.notes }}
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Terms &amp; Conditions</label>
+          {{ form.terms_and_conditions }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Sticky Summary Sidebar (4 cols) -->
+    <div class="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
+      <div class="card p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <h3 class="text-sm font-semibold text-slate-900">Invoice Summary</h3>
+          <span id="summary-status-badge" class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-amber-50 text-amber-700">Issued / Unpaid</span>
+        </div>
+
+        <div class="space-y-2.5 text-sm">
+          <div class="flex justify-between text-slate-600">
+            <span>Subtotal</span>
+            <span id="preview-subtotal" class="tabular-nums font-medium">{{ currency_symbol }}0.00</span>
+          </div>
+          <div class="flex justify-between text-slate-600">
+            <span>Discount</span>
+            <span id="preview-discount" class="tabular-nums text-rose-600">-{{ currency_symbol }}0.00</span>
+          </div>
+          <div class="flex justify-between text-slate-600">
+            <span>Taxable Amount</span>
+            <span id="preview-taxable" class="tabular-nums">{{ currency_symbol }}0.00</span>
+          </div>
+          <div id="preview-tax-row" class="flex justify-between text-slate-600">
+            <span id="preview-tax-label">Estimated GST</span>
+            <span id="preview-tax" class="tabular-nums">{{ currency_symbol }}0.00</span>
+          </div>
+          <div id="preview-extra-row" class="flex justify-between text-slate-600 hidden">
+            <span>Additional Charges</span>
+            <span id="preview-extra" class="tabular-nums">{{ currency_symbol }}0.00</span>
+          </div>
+          <div class="flex justify-between text-lg font-semibold text-slate-900 pt-3 border-t border-slate-200">
+            <span>Invoice Total</span>
+            <span id="preview-grand" class="tabular-nums">{{ currency_symbol }}0.00</span>
+          </div>
+          <div class="flex justify-between text-sm text-emerald-700">
+            <span>Amount Paid</span>
+            <span id="preview-paid" class="tabular-nums font-medium">{{ currency_symbol }}0.00</span>
+          </div>
+          <div class="flex justify-between text-sm font-semibold text-amber-700 pt-2 border-t border-dashed border-slate-200">
+            <span>Outstanding Balance</span>
+            <span id="preview-outstanding" class="tabular-nums">{{ currency_symbol }}0.00</span>
+          </div>
+        </div>
+
+        <div class="pt-3 space-y-2.5">
+          <button type="submit" id="primary-submit-btn" name="submit_action" value="issue" class="btn-primary w-full py-2.5">
+            Save &amp; Issue Invoice
+          </button>
+          <button type="submit" name="submit_action" value="paid" class="w-full inline-flex items-center justify-center rounded-lg border border-emerald-600 bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 transition-colors">
+            Save &amp; Mark as Paid
+          </button>
+          <button type="submit" name="submit_action" value="draft" class="btn-secondary w-full py-2">
+            Save as Draft
+          </button>
+        </div>
+
+        <p class="text-[11px] text-slate-400 text-center">
+          Authoritative totals &amp; GST splits are calculated on the backend.
+        </p>
+      </div>
+    </div>
+  </div>
+</form>
+
+<template id="item-row-template">
+  {% include "invoicing/_builder_row.html" with item=None services=services %}
+</template>
+
+{% if invoice %}
+  {% for pmt in invoice.payments.all %}
+    <form id="replace-shot-{{ pmt.pk }}" method="post" action="{% url 'payments:screenshot_replace' pmt.pk %}" enctype="multipart/form-data" class="hidden">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'invoicing:edit' invoice.pk %}">
+    </form>
+    <form id="delete-shot-{{ pmt.pk }}" method="post" action="{% url 'payments:screenshot_delete' pmt.pk %}" class="hidden">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{% url 'invoicing:edit' invoice.pk %}">
+    </form>
+  {% endfor %}
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const servicesData = {{ services_json|safe }};
+  const clientsState = {{ clients_state_json|safe }};
+  const projectsData = {{ projects_json|safe }};
+  const businessStateCode = "{{ business_state_code|escapejs }}";
+  const defaultGstRate = "{{ default_gst_rate|escapejs }}";
+  const currencySymbol = "{{ currency_symbol|escapejs }}";
+  const alreadyPaid = parseFloat("{% if invoice %}{{ invoice.amount_paid }}{% else %}0{% endif %}") || 0;
+
+  const servicesMap = {};
+  servicesData.forEach(s => { servicesMap[String(s.id)] = s; });
+
+  const container = document.getElementById('items-container');
+  const template = document.getElementById('item-row-template');
+  const addBtn = document.getElementById('add-item-btn');
+  const clientSelect = document.getElementById('id_client');
+  const projectSelect = document.getElementById('id_project');
+  const issueDateEl = document.getElementById('id_issue_date');
+  const dueDateEl = document.getElementById('id_due_date');
+  const taxModeEl = document.getElementById('id_tax_mode');
+  const supplyTypeEl = document.getElementById('id_supply_type');
+  const supplyTypeWrap = document.getElementById('supply-type-wrap');
+  const discTypeEl = document.getElementById('id_discount_type');
+  const discValEl = document.getElementById('id_discount_value');
+  const extraEl = document.getElementById('id_additional_charges');
+  const paymentModeRadios = document.querySelectorAll('input[name="initial_payment_mode"]');
+  const paymentAmountEl = document.getElementById('id_payment_amount');
+  const partialAmountWrap = document.getElementById('partial-amount-wrap');
+  const paymentFields = document.getElementById('immediate-payment-fields');
+  const statusBadge = document.getElementById('summary-status-badge');
+  const primarySubmitBtn = document.getElementById('primary-submit-btn');
+
+  function formatINR(val) {
+    const fixed = val.toFixed(2);
+    const parts = fixed.split('.');
+    let intPart = parts[0];
+    if (intPart.length > 3) {
+      const last3 = intPart.slice(-3);
+      const rest = intPart.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+      intPart = rest + ',' + last3;
+    }
+    return currencySymbol + intPart + '.' + parts[1];
+  }
+
+  function filterProjectsByClient() {
+    if (!clientSelect || !projectSelect) return;
+    const selectedClient = clientSelect.value;
+    const currentProj = projectSelect.value;
+    projectSelect.innerHTML = '<option value="">---------</option>';
+    projectsData.forEach(p => {
+      if (!selectedClient || String(p.client_id) === String(selectedClient)) {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (String(p.id) === String(currentProj)) opt.selected = true;
+        projectSelect.appendChild(opt);
+      }
+    });
+  }
+
+  document.querySelectorAll('.due-chip').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (!issueDateEl || !dueDateEl || !issueDateEl.value) return;
+      const base = new Date(issueDateEl.value + 'T00:00:00');
+      base.setDate(base.getDate() + parseInt(btn.dataset.dueDays, 10));
+      dueDateEl.value = base.toISOString().slice(0, 10);
+    });
+  });
+
+  function getPaymentMode() {
+    const checked = document.querySelector('input[name="initial_payment_mode"]:checked');
+    return checked ? checked.value : 'unpaid';
+  }
+
+  function syncPaymentUI() {
+    const mode = getPaymentMode();
+    if (paymentFields) paymentFields.classList.toggle('hidden', mode === 'unpaid');
+    if (partialAmountWrap) partialAmountWrap.classList.toggle('hidden', mode !== 'partial');
+
+    if (mode === 'paid') {
+      statusBadge.textContent = 'Paid in Full';
+      statusBadge.className = 'px-2 py-0.5 text-[11px] font-medium rounded-full bg-emerald-50 text-emerald-700';
+      primarySubmitBtn.value = 'paid';
+      primarySubmitBtn.textContent = 'Save & Mark as Paid';
+    } else if (mode === 'partial') {
+      statusBadge.textContent = 'Partially Paid';
+      statusBadge.className = 'px-2 py-0.5 text-[11px] font-medium rounded-full bg-blue-50 text-blue-700';
+      primarySubmitBtn.value = 'issue';
+      primarySubmitBtn.textContent = 'Save with Partial Payment';
+    } else {
+      statusBadge.textContent = 'Issued / Unpaid';
+      statusBadge.className = 'px-2 py-0.5 text-[11px] font-medium rounded-full bg-amber-50 text-amber-700';
+      primarySubmitBtn.value = 'issue';
+      primarySubmitBtn.textContent = 'Save & Issue Invoice';
+    }
+    recalcPreview();
+  }
+
+  paymentModeRadios.forEach(r => r.addEventListener('change', syncPaymentUI));
+  if (paymentAmountEl) paymentAmountEl.addEventListener('input', recalcPreview);
+
+  function toggleModeFields(row) {
+    const mode = row.querySelector('[name="item_billing_mode"]').value;
+    row.querySelectorAll('.fixed-field').forEach(el => el.classList.toggle('hidden', mode === 'hourly'));
+    row.querySelectorAll('.hourly-field').forEach(el => el.classList.toggle('hidden', mode !== 'hourly'));
+  }
+
+  function updateRowHandlers(row) {
+    toggleModeFields(row);
+    const svcSelect = row.querySelector('[name="item_service"]');
+    const modeSelect = row.querySelector('[name="item_billing_mode"]');
+    const removeBtn = row.querySelector('.remove-row-btn');
+    const advBtn = row.querySelector('.toggle-advanced-btn');
+    const advFields = row.querySelector('.advanced-fields');
+    const advArrow = row.querySelector('.advanced-arrow');
+
+    if (advBtn && advFields) {
+      advBtn.addEventListener('click', () => {
+        const isHidden = advFields.classList.toggle('hidden');
+        if (advArrow) advArrow.textContent = isHidden ? '+' : '−';
+      });
+    }
+
+    if (svcSelect) {
+      svcSelect.addEventListener('change', () => {
+        const svc = servicesMap[svcSelect.value];
+        if (!svc) return;
+        row.querySelector('[name="item_description"]').value = svc.description || svc.name;
+        row.querySelector('[name="item_sac_code"]').value = svc.sac_code || '';
+        row.querySelector('[name="item_unit"]').value = svc.default_unit || 'Project';
+        row.querySelector('[name="item_gst_rate"]').value = taxModeEl.value === 'none' ? '0' : (svc.default_gst_rate || defaultGstRate);
+        if (svc.pricing_model === 'hourly') {
+          modeSelect.value = 'hourly';
+          row.querySelector('[name="item_hours"]').value = '1';
+          row.querySelector('[name="item_hourly_rate"]').value = svc.default_price;
+        } else {
+          modeSelect.value = 'fixed';
+          row.querySelector('[name="item_quantity"]').value = '1';
+          row.querySelector('[name="item_unit_price"]').value = svc.default_price;
+        }
+        toggleModeFields(row);
+        recalcPreview();
+      });
+    }
+
+    if (modeSelect) {
+      modeSelect.addEventListener('change', () => {
+        toggleModeFields(row);
+        recalcPreview();
+      });
+    }
+
+    if (removeBtn) {
+      removeBtn.addEventListener('click', () => {
+        if (container.querySelectorAll('.item-row').length > 1) {
+          row.remove();
+          recalcPreview();
+        }
+      });
+    }
+
+    row.querySelectorAll('input, select, textarea').forEach(el => {
+      el.addEventListener('input', recalcPreview);
+      el.addEventListener('change', recalcPreview);
+    });
+  }
+
+  function num(val) {
+    const n = parseFloat(val);
+    return isNaN(n) ? 0 : Math.max(0, n);
+  }
+
+  function recalcPreview() {
+    const taxMode = taxModeEl ? taxModeEl.value : 'none';
+    const supplyType = supplyTypeEl ? supplyTypeEl.value : 'intra_state';
+    if (supplyTypeWrap) supplyTypeWrap.classList.toggle('opacity-50', taxMode === 'none');
+    document.querySelectorAll('.gst-rate-wrap').forEach(el => el.classList.toggle('opacity-50', taxMode === 'none'));
+
+    let subtotal = 0, itemDiscounts = 0, totalNet = 0, totalTax = 0, totalTaxable = 0;
+    const rowData = [];
+
+    container.querySelectorAll('.item-row').forEach(row => {
+      const mode = row.querySelector('[name="item_billing_mode"]').value;
+      const qty = num(row.querySelector('[name="item_quantity"]').value);
+      const unitPrice = num(row.querySelector('[name="item_unit_price"]').value);
+      const hrs = num(row.querySelector('[name="item_hours"]').value);
+      const hRate = num(row.querySelector('[name="item_hourly_rate"]').value);
+      const res = num(row.querySelector('[name="item_resource_charges"]').value);
+      const disc = num(row.querySelector('[name="item_discount_amount"]').value);
+      const gst = taxMode === 'none' ? 0 : num(row.querySelector('[name="item_gst_rate"]').value);
+
+      const base = (mode === 'hourly' ? hrs * hRate : qty * unitPrice) + res;
+      const appliedDisc = Math.min(disc, base);
+      const net = Math.max(0, base - appliedDisc);
+      subtotal += base;
+      itemDiscounts += appliedDisc;
+      totalNet += net;
+      rowData.push({ row, net, gst });
+    });
+
+    const invDiscType = discTypeEl ? discTypeEl.value : 'flat';
+    const invDiscVal = discValEl ? num(discValEl.value) : 0;
+    const invDisc = invDiscType === 'percent' ? totalNet * Math.min(invDiscVal, 100) / 100 : Math.min(invDiscVal, totalNet);
+    const extra = extraEl ? num(extraEl.value) : 0;
+
+    rowData.forEach(d => {
+      const share = totalNet > 0 ? (d.net / totalNet) * invDisc : 0;
+      const adjNet = Math.max(0, d.net - share);
+      let taxable = adjNet, tax = 0, lineTotal = adjNet;
+      if (taxMode === 'exclusive' && d.gst > 0) {
+        tax = adjNet * d.gst / 100;
+        lineTotal = adjNet + tax;
+      } else if (taxMode === 'inclusive' && d.gst > 0) {
+        taxable = adjNet / (1 + d.gst / 100);
+        tax = adjNet - taxable;
+      }
+      totalTaxable += taxable;
+      totalTax += tax;
+      const lineBadge = d.row.querySelector('.row-line-total');
+      if (lineBadge) lineBadge.textContent = formatINR(lineTotal);
+    });
+
+    const grand = totalTaxable + totalTax + extra;
+    document.getElementById('preview-subtotal').textContent = formatINR(subtotal);
+    document.getElementById('preview-discount').textContent = '-' + formatINR(itemDiscounts + invDisc);
+    document.getElementById('preview-taxable').textContent = formatINR(totalTaxable);
+    document.getElementById('preview-tax').textContent = formatINR(totalTax);
+    document.getElementById('preview-tax-label').textContent =
+      taxMode === 'none' ? 'GST (None)' : (supplyType === 'inter_state' ? 'IGST' : 'CGST + SGST');
+    document.getElementById('preview-extra').textContent = formatINR(extra);
+    document.getElementById('preview-extra-row').classList.toggle('hidden', extra <= 0);
+    document.getElementById('preview-grand').textContent = formatINR(grand);
+
+    const pMode = getPaymentMode();
+    let paidNow = 0;
+    const remaining = Math.max(0, grand - alreadyPaid);
+    if (pMode === 'paid') {
+      paidNow = remaining;
+    } else if (pMode === 'partial' && paymentAmountEl) {
+      paidNow = Math.min(num(paymentAmountEl.value), remaining);
+    }
+    const totalPaid = alreadyPaid + paidNow;
+    const outstanding = Math.max(0, grand - totalPaid);
+    document.getElementById('preview-paid').textContent = formatINR(totalPaid);
+    document.getElementById('preview-outstanding').textContent = formatINR(outstanding);
+  }
+
+  if (clientSelect) {
+    clientSelect.addEventListener('change', () => {
+      filterProjectsByClient();
+      if (supplyTypeEl && businessStateCode) {
+        const cState = clientsState[clientSelect.value];
+        if (cState) {
+          supplyTypeEl.value = (cState === businessStateCode) ? 'intra_state' : 'inter_state';
+        }
+      }
+      recalcPreview();
+    });
+    filterProjectsByClient();
+  }
+
+  if (addBtn) {
+    addBtn.addEventListener('click', () => {
+      const clone = template.content.cloneNode(true);
+      const newRow = clone.querySelector('.item-row');
+      container.appendChild(newRow);
+      updateRowHandlers(newRow);
+      recalcPreview();
+    });
+  }
+
+  container.querySelectorAll('.item-row').forEach(updateRowHandlers);
+  [taxModeEl, supplyTypeEl, discTypeEl, discValEl, extraEl].forEach(el => {
+    if (el) {
+      el.addEventListener('input', recalcPreview);
+      el.addEventListener('change', recalcPreview);
+    }
+  });
+  recalcPreview();
+})();
+</script>
+{% endblock %}

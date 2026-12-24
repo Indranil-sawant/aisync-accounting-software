@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}Quotations{% endblock %}
+{% block page_title %}Quotations{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Quotations</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Create proposals, track approvals, and convert accepted quotes to invoices.</p>
+    </div>
+    <a href="{% url 'quotations:create' %}" class="btn-primary text-xs sm:text-sm">+ New Quotation</a>
+  </div>
+
+  <form method="get" class="flex flex-wrap gap-2">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search quotation #, title, client..." class="form-input max-w-xs">
+    <select name="status" class="form-select max-w-[180px]">
+      <option value="">All Statuses</option>
+      {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-secondary">Filter</button>
+  </form>
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Quotation #</th>
+            <th class="px-4 py-3 text-left">Client / Title</th>
+            <th class="px-4 py-3 text-left">Valid Until</th>
+            <th class="px-4 py-3 text-left">Status</th>
+            <th class="px-4 py-3 text-right">Total</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for qtn in quotations %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-medium text-slate-900">
+              <a href="{% url 'quotations:detail' qtn.pk %}" class="hover:text-blue-600">{{ qtn.quotation_number }}</a>
+            </td>
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-800">{{ qtn.client.display_name }}</div>
+              {% if qtn.title %}<div class="text-xs text-slate-500">{{ qtn.title }}</div>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-slate-500 tabular-nums">{{ qtn.valid_until|default:"—" }}</td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-700">{{ qtn.get_status_display }}</span>
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ qtn.grand_total|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+              <a href="{% url 'quotations:detail' qtn.pk %}" class="text-xs font-medium text-slate-600 hover:text-slate-900">View</a>
+              <a href="{% url 'quotations:pdf' qtn.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">PDF</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="px-4 py-10 text-center text-slate-500">
+              No quotations yet. <a href="{% url 'quotations:create' %}" class="text-blue-600 hover:underline">Create your first quotation</a>.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

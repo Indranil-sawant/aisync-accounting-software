@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}Invoices{% endblock %}
+{% block page_title %}Invoices{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Invoices</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Search, filter, issue, download PDFs, and track payments.</p>
+    </div>
+    <a href="{% url 'invoicing:create' %}" class="btn-primary text-xs sm:text-sm">+ Create Invoice</a>
+  </div>
+
+  <form method="get" class="flex flex-wrap gap-2">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search invoice # or client..." class="form-input max-w-xs">
+    <select name="status" class="form-select max-w-[180px]">
+      <option value="">All Statuses</option>
+      {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-secondary">Filter</button>
+  </form>
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Invoice #</th>
+            <th class="px-4 py-3 text-left">Client</th>
+            <th class="px-4 py-3 text-left">Issue Date</th>
+            <th class="px-4 py-3 text-left">Status</th>
+            <th class="px-4 py-3 text-right">Total</th>
+            <th class="px-4 py-3 text-right">Paid</th>
+            <th class="px-4 py-3 text-right">Outstanding</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for inv in invoices %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-medium text-slate-900">
+              <a href="{% url 'invoicing:detail' inv.pk %}" class="hover:text-blue-600">{{ inv.invoice_number }}</a>
+            </td>
+            <td class="px-4 py-3 text-slate-600">{{ inv.client.display_name }}</td>
+            <td class="px-4 py-3 text-slate-500 tabular-nums">{{ inv.issue_date }}</td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 text-xs font-medium rounded-full
+                {% if inv.status == 'paid' %}bg-emerald-50 text-emerald-700
+                {% elif inv.status == 'partially_paid' %}bg-blue-50 text-blue-700
+                {% elif inv.status == 'overdue' or inv.is_overdue %}bg-rose-50 text-rose-700
+                {% elif inv.status == 'draft' %}bg-slate-100 text-slate-600
+                {% elif inv.status == 'cancelled' or inv.status == 'void' %}bg-slate-100 text-slate-400
+                {% else %}bg-amber-50 text-amber-700{% endif %}">
+                {{ inv.get_status_display }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ inv.grand_total|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-emerald-700">{{ inv.amount_paid|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium {% if inv.balance_due > 0 %}text-amber-700{% else %}text-slate-500{% endif %}">{{ inv.balance_due|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+              <a href="{% url 'invoicing:detail' inv.pk %}" class="text-xs font-medium text-slate-600 hover:text-slate-900">View</a>
+              <a href="{% url 'invoicing:pdf' inv.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">PDF</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="8" class="px-4 py-10 text-center text-slate-500">
+              No invoices found. <a href="{% url 'invoicing:create' %}" class="text-blue-600 hover:underline">Create your first invoice</a>.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

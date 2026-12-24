@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit Service{% else %}New Service{% endif %}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Service{% else %}New Service{% endif %}{% endblock %}
+{% block content %}
+<div class="max-w-2xl space-y-6">
+  <h2 class="text-xl font-semibold text-slate-900">{% if is_edit %}Edit {{ service.name }}{% else %}Add Service Item{% endif %}</h2>
+  <form method="post" class="card p-6 space-y-4">
+    {% csrf_token %}
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Service Name *</label>
+        {{ form.name }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Category</label>
+        {{ form.category }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Pricing Model</label>
+        {{ form.pricing_model }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Default Unit</label>
+        {{ form.default_unit }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Default Price ({{ currency_symbol }})</label>
+        {{ form.default_price }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Default GST Rate (%)</label>
+        {{ form.default_gst_rate }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">SAC / HSN Code</label>
+        {{ form.sac_code }}
+      </div>
+      <div class="flex items-center gap-2 pt-5">
+        {{ form.is_active }}
+        <label class="text-xs font-medium text-slate-700">Active in catalogue</label>
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-700 mb-1">Default Description</label>
+      {{ form.description }}
+    </div>
+    <div class="flex justify-end gap-3 pt-2 border-t border-slate-100">
+      <a href="{% url 'services:list' %}" class="btn-secondary">Cancel</a>
+      <button type="submit" class="btn-primary">{% if is_edit %}Save Changes{% else %}Create Service{% endif %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

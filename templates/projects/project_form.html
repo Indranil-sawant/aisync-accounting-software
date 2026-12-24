@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{% if is_edit %}Edit Project{% else %}New Project{% endif %}{% endblock %}
+{% block page_title %}{% if is_edit %}Edit Project{% else %}New Project{% endif %}{% endblock %}
+{% block content %}
+<div class="max-w-2xl space-y-6">
+  <h2 class="text-xl font-semibold text-slate-900">{% if is_edit %}Edit {{ project.name }}{% else %}Create New Project{% endif %}</h2>
+  <form method="post" class="card p-6 space-y-4">
+    {% csrf_token %}
+    <div>
+      <label class="block text-xs font-medium text-slate-700 mb-1">Client *</label>
+      {{ form.client }}
+      {% if form.client.errors %}<p class="text-xs text-red-600 mt-1">{{ form.client.errors|join:", " }}</p>{% endif %}
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-700 mb-1">Project Name *</label>
+      {{ form.name }}
+      {% if form.name.errors %}<p class="text-xs text-red-600 mt-1">{{ form.name.errors|join:", " }}</p>{% endif %}
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Status</label>
+        {{ form.status }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Billing Type</label>
+        {{ form.billing_type }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Quoted Price ({{ currency_symbol }})</label>
+        {{ form.quoted_price }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Hourly Rate ({{ currency_symbol }})</label>
+        {{ form.hourly_rate }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Start Date</label>
+        {{ form.start_date }}
+      </div>
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">Completion Date</label>
+        {{ form.completion_date }}
+        {% if form.completion_date.errors %}<p class="text-xs text-red-600 mt-1">{{ form.completion_date.errors|join:", " }}</p>{% endif %}
+      </div>
+    </div>
+    <div>
+      <label class="block text-xs font-medium text-slate-700 mb-1">Notes</label>
+      {{ form.notes }}
+    </div>
+    <div class="flex justify-end gap-3 pt-2 border-t border-slate-100">
+      <a href="{% url 'projects:list' %}" class="btn-secondary">Cancel</a>
+      <button type="submit" class="btn-primary">{% if is_edit %}Save Changes{% else %}Create Project{% endif %}</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

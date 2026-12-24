@@ -1,0 +1,327 @@
+{% load currency_tags %}
+{% with biz=invoice.business_snapshot cli=invoice.client_snapshot %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>{{ invoice.invoice_number }}</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 14mm 14mm 18mm 14mm;
+      @bottom-left {
+        content: "{{ biz.invoice_footer|default:'Thank you for your business.'|escapejs }}";
+        font-family: 'DejaVu Sans', Arial, sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+      @bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: 'DejaVu Sans', Arial, sans-serif;
+        font-size: 8pt;
+        color: #64748b;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'DejaVu Sans', Arial, Helvetica, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.45;
+      color: #0f172a;
+      margin: 0;
+      padding: {% if is_preview %}24px{% else %}0{% endif %};
+      background: {% if is_preview %}#f1f5f9{% else %}#ffffff{% endif %};
+    }
+    .sheet {
+      background: #ffffff;
+      {% if is_preview %}
+      max-width: 210mm;
+      margin: 0 auto;
+      padding: 14mm;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.08);
+      border-radius: 6px;
+      {% endif %}
+    }
+    .preview-bar {
+      max-width: 210mm;
+      margin: 0 auto 14px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .btn {
+      display: inline-block;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+    }
+    .btn-dark { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+    @media print {
+      .preview-bar { display: none !important; }
+      body { background: #ffffff; padding: 0; }
+      .sheet { box-shadow: none; padding: 0; }
+    }
+    .accent-bar {
+      height: 4px;
+      background: {{ biz.brand_color|default:business_profile.brand_color|default:"#0f172a" }};
+      margin-bottom: 16px;
+      border-radius: 2px;
+    }
+    .header-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+    .header-table td { vertical-align: top; }
+    .logo { max-height: 52px; max-width: 160px; margin-bottom: 6px; object-fit: contain; }
+    .biz-name { font-size: 15pt; font-weight: 700; color: #0f172a; margin: 0; }
+    .doc-title {
+      font-size: 20pt;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: {{ biz.brand_color|default:business_profile.brand_color|default:"#0f172a" }};
+      text-align: right;
+      margin: 0 0 6px 0;
+    }
+    .muted { color: #475569; font-size: 8.5pt; }
+    .meta-table { margin-left: auto; border-collapse: collapse; font-size: 9pt; }
+    .meta-table td { padding: 2px 0 2px 14px; text-align: right; }
+    .meta-label { color: #64748b; }
+    .meta-val { font-weight: 600; color: #0f172a; }
+
+    .parties-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .parties-table td { width: 50%; padding: 10px 12px; vertical-align: top; }
+    .section-label {
+      font-size: 7.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+
+    .items-table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+    .items-table thead { display: table-header-group; }
+    .items-table th {
+      background: {{ biz.brand_color|default:business_profile.brand_color|default:"#0f172a" }};
+      color: #ffffff;
+      font-size: 8pt;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      padding: 7px 8px;
+      text-align: left;
+    }
+    .items-table th.num, .items-table td.num { text-align: right; }
+    .items-table td {
+      padding: 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+      font-size: 9pt;
+    }
+    .items-table tr { page-break-inside: avoid; }
+
+    .bottom-grid { width: 100%; border-collapse: collapse; margin-top: 8px; page-break-inside: avoid; }
+    .bottom-grid > tbody > tr > td { vertical-align: top; }
+    .totals-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+    .totals-table td { padding: 4px 6px; }
+    .totals-table td.val { text-align: right; font-weight: 500; }
+    .totals-table tr.grand td {
+      border-top: 2px solid #0f172a;
+      border-bottom: 2px solid #0f172a;
+      font-size: 10.5pt;
+      font-weight: 700;
+      padding: 7px 6px;
+      color: #0f172a;
+    }
+    .box {
+      border: 1px solid #e2e8f0;
+      padding: 10px 12px;
+      border-radius: 4px;
+      margin-bottom: 10px;
+      font-size: 8.5pt;
+      page-break-inside: avoid;
+    }
+    .pre { white-space: pre-line; }
+  </style>
+</head>
+<body>
+  {% if is_preview %}
+  <div class="preview-bar">
+    <a href="{% url 'invoicing:detail' invoice.pk %}" class="btn">&larr; Back to Invoice</a>
+    <div style="display:flex;gap:8px;">
+      <button onclick="window.print()" class="btn">Print</button>
+      <a href="{% url 'invoicing:pdf' invoice.pk %}" class="btn btn-dark">Download PDF</a>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="sheet">
+    <div class="accent-bar"></div>
+
+    <table class="header-table">
+      <tr>
+        <td style="width: 55%;">
+          {% if logo_src %}
+            <img src="{{ logo_src }}" alt="Logo" class="logo">
+          {% elif is_preview and business_profile.logo %}
+            <img src="{{ business_profile.logo.url }}" alt="Logo" class="logo">
+          {% endif %}
+          <p class="biz-name">{{ biz.business_name|default:business_profile.business_name }}</p>
+          {% if biz.tagline or business_profile.tagline %}
+            <div class="muted">{{ biz.tagline|default:business_profile.tagline }}</div>
+          {% endif %}
+          <div class="muted pre" style="margin-top:4px;">{{ biz.full_address|default:business_profile.full_address }}</div>
+          <div class="muted" style="margin-top:3px;">
+            {% if biz.email or business_profile.email %}{{ biz.email|default:business_profile.email }}{% endif %}
+            {% if biz.phone or business_profile.phone %} · {{ biz.phone|default:business_profile.phone }}{% endif %}
+          </div>
+          {% if biz.gstin or business_profile.gstin %}
+            <div class="muted"><strong>GSTIN:</strong> {{ biz.gstin|default:business_profile.gstin }}{% if biz.pan or business_profile.pan %} · <strong>PAN:</strong> {{ biz.pan|default:business_profile.pan }}{% endif %}</div>
+          {% endif %}
+        </td>
+        <td style="width: 45%;">
+          <h1 class="doc-title">{% if invoice.tax_mode != 'none' %}TAX INVOICE{% else %}INVOICE{% endif %}</h1>
+          <table class="meta-table">
+            <tr><td class="meta-label">Invoice #:</td><td class="meta-val">{{ invoice.invoice_number }}</td></tr>
+            <tr><td class="meta-label">Issue Date:</td><td class="meta-val">{{ invoice.issue_date }}</td></tr>
+            {% if invoice.due_date %}<tr><td class="meta-label">Due Date:</td><td class="meta-val">{{ invoice.due_date }}</td></tr>{% endif %}
+            <tr><td class="meta-label">Status:</td><td class="meta-val">{{ invoice.get_status_display }}</td></tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+
+    <table class="parties-table">
+      <tr>
+        <td>
+          <div class="section-label">Billed To</div>
+          <div style="font-weight:700; font-size:10pt;">{{ cli.display_name|default:invoice.client.display_name }}</div>
+          {% if cli.company_name %}<div class="muted">Attn: {{ cli.name }}</div>{% endif %}
+          <div class="muted pre">{{ cli.full_address|default:invoice.client.full_address }}</div>
+          {% if cli.email %}<div class="muted">{{ cli.email }}</div>{% endif %}
+          {% if cli.gstin %}<div class="muted"><strong>GSTIN:</strong> {{ cli.gstin }}</div>{% endif %}
+        </td>
+        <td>
+          <div class="section-label">Project &amp; Supply Details</div>
+          {% if invoice.project %}
+            <div><strong>Project:</strong> {{ invoice.project.name }}</div>
+          {% endif %}
+          {% if invoice.tax_mode != 'none' %}
+            <div class="muted"><strong>Tax Mode:</strong> {{ invoice.get_tax_mode_display }}</div>
+            <div class="muted"><strong>Supply Type:</strong> {{ invoice.get_supply_type_display }}</div>
+          {% else %}
+            <div class="muted">Non-GST Invoice</div>
+          {% endif %}
+        </td>
+      </tr>
+    </table>
+
+    <table class="items-table">
+      <thead>
+        <tr>
+          <th style="width: 5%;">#</th>
+          <th style="width: 39%;">Description</th>
+          <th class="num" style="width: 12%;">Qty / Hrs</th>
+          <th class="num" style="width: 14%;">Rate</th>
+          <th class="num" style="width: 10%;">Tax</th>
+          <th class="num" style="width: 20%;">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in invoice.items.all %}
+        <tr>
+          <td>{{ forloop.counter }}</td>
+          <td>
+            <div class="pre" style="font-weight:500;">{{ item.description }}</div>
+            {% if item.sac_code %}<div class="muted" style="font-size:7.5pt;">SAC/HSN: {{ item.sac_code }}</div>{% endif %}
+            {% if item.resource_charges > 0 %}<div class="muted" style="font-size:7.5pt;">Includes resource charges: {{ item.resource_charges|inr:currency_symbol }}</div>{% endif %}
+          </td>
+          <td class="num">
+            {% if item.billing_mode == 'hourly' %}{{ item.hours }} hrs{% else %}{{ item.quantity }} {{ item.unit }}{% endif %}
+          </td>
+          <td class="num">
+            {% if item.billing_mode == 'hourly' %}{{ item.hourly_rate|inr:currency_symbol }}/hr{% else %}{{ item.unit_price|inr:currency_symbol }}{% endif %}
+          </td>
+          <td class="num">
+            {% if invoice.tax_mode != 'none' %}{{ item.gst_rate }}%{% else %}—{% endif %}
+          </td>
+          <td class="num" style="font-weight:600;">{{ item.line_total|inr:currency_symbol }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <table class="bottom-grid">
+      <tr>
+        <td style="width: 54%; padding-right: 16px;">
+          {% if biz.bank_name or biz.upi_id or business_profile.bank_name or business_profile.upi_id %}
+          <div class="box">
+            <div class="section-label">Payment Details</div>
+            {% if biz.bank_name or business_profile.bank_name %}
+              <div><strong>Bank:</strong> {{ biz.bank_name|default:business_profile.bank_name }}</div>
+              <div><strong>A/C Name:</strong> {{ biz.account_holder_name|default:business_profile.account_holder_name }}</div>
+              <div><strong>A/C No:</strong> {{ biz.account_number|default:business_profile.account_number }} · <strong>IFSC:</strong> {{ biz.ifsc_code|default:business_profile.ifsc_code }}</div>
+            {% endif %}
+            {% if biz.upi_id or business_profile.upi_id %}
+              <div style="margin-top:3px;"><strong>UPI ID:</strong> {{ biz.upi_id|default:business_profile.upi_id }}</div>
+            {% endif %}
+            {% if biz.payment_instructions or business_profile.payment_instructions %}
+              <div class="muted pre" style="margin-top:4px;">{{ biz.payment_instructions|default:business_profile.payment_instructions }}</div>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          {% if invoice.notes %}
+          <div class="box">
+            <div class="section-label">Notes</div>
+            <div class="pre muted">{{ invoice.notes }}</div>
+          </div>
+          {% endif %}
+
+          {% if invoice.terms_and_conditions %}
+          <div class="box">
+            <div class="section-label">Terms &amp; Conditions</div>
+            <div class="pre muted">{{ invoice.terms_and_conditions }}</div>
+          </div>
+          {% endif %}
+        </td>
+
+        <td style="width: 46%;">
+          <table class="totals-table">
+            <tr><td>Subtotal</td><td class="val">{{ invoice.subtotal|inr:currency_symbol }}</td></tr>
+            {% if invoice.discount_total > 0 %}
+              <tr><td>Discount</td><td class="val" style="color:#be123c;">-{{ invoice.discount_total|inr:currency_symbol }}</td></tr>
+            {% endif %}
+            <tr><td>Taxable Amount</td><td class="val">{{ invoice.taxable_amount|inr:currency_symbol }}</td></tr>
+            {% if invoice.cgst_total > 0 %}
+              <tr><td>CGST</td><td class="val">{{ invoice.cgst_total|inr:currency_symbol }}</td></tr>
+              <tr><td>SGST</td><td class="val">{{ invoice.sgst_total|inr:currency_symbol }}</td></tr>
+            {% endif %}
+            {% if invoice.igst_total > 0 %}
+              <tr><td>IGST</td><td class="val">{{ invoice.igst_total|inr:currency_symbol }}</td></tr>
+            {% endif %}
+            {% if invoice.additional_charges > 0 %}
+              <tr><td>{{ invoice.additional_charges_label }}</td><td class="val">{{ invoice.additional_charges|inr:currency_symbol }}</td></tr>
+            {% endif %}
+            <tr class="grand"><td>Grand Total</td><td class="val">{{ invoice.grand_total|inr:currency_symbol }}</td></tr>
+            {% if invoice.amount_paid > 0 %}
+              <tr><td>Amount Paid</td><td class="val" style="color:#047857;">{{ invoice.amount_paid|inr:currency_symbol }}</td></tr>
+              <tr><td><strong>Balance Due</strong></td><td class="val"><strong>{{ invoice.balance_due|inr:currency_symbol }}</strong></td></tr>
+            {% endif %}
+          </table>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>
+{% endwith %}

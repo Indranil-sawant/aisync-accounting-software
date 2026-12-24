@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}Clients{% endblock %}
+{% block page_title %}Clients{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">{% if show_archived %}Archived Clients{% else %}Clients{% endif %}</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Manage customer profiles, GST details, and billing history.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      {% if show_archived %}
+        <a href="{% url 'clients:list' %}" class="btn-secondary text-xs">View Active</a>
+      {% else %}
+        <a href="{% url 'clients:list' %}?archived=1" class="btn-secondary text-xs">Archived</a>
+      {% endif %}
+      <a href="{% url 'clients:create' %}" class="btn-primary text-xs sm:text-sm">+ Add Client</a>
+    </div>
+  </div>
+
+  <form method="get" class="flex gap-2 max-w-md">
+    {% if show_archived %}<input type="hidden" name="archived" value="1">{% endif %}
+    <input type="text" name="q" value="{{ query }}" placeholder="Search name, company, email, GSTIN..." class="form-input">
+    <button type="submit" class="btn-secondary">Search</button>
+  </form>
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Client</th>
+            <th class="px-4 py-3 text-left">Contact</th>
+            <th class="px-4 py-3 text-left">GSTIN</th>
+            <th class="px-4 py-3 text-right">Outstanding</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for client in clients %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3">
+              <a href="{% url 'clients:detail' client.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ client.display_name }}</a>
+              {% if client.company_name %}<div class="text-xs text-slate-500">{{ client.name }}</div>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-slate-600">
+              <div>{{ client.email|default:"—" }}</div>
+              <div class="text-xs text-slate-400">{{ client.phone }}</div>
+            </td>
+            <td class="px-4 py-3 font-mono text-xs text-slate-600">{{ client.gstin|default:"—" }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ client.outstanding_balance|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
+              <a href="{% url 'clients:detail' client.pk %}" class="text-xs font-medium text-slate-600 hover:text-slate-900">View</a>
+              <a href="{% url 'clients:edit' client.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">Edit</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="5" class="px-4 py-10 text-center text-slate-500">
+              No clients found. <a href="{% url 'clients:create' %}" class="text-blue-600 hover:underline">Add your first client</a>.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

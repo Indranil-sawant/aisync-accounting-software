@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}Services Catalogue{% endblock %}
+{% block page_title %}Services Catalogue{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Services Catalogue</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Reusable services with default pricing and descriptions for fast invoicing.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <form method="post" action="{% url 'services:seed_defaults' %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary text-xs">Load Default Services</button>
+      </form>
+      <a href="{% url 'services:create' %}" class="btn-primary text-xs sm:text-sm">+ Add Service</a>
+    </div>
+  </div>
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Service</th>
+            <th class="px-4 py-3 text-left">Category</th>
+            <th class="px-4 py-3 text-left">Pricing</th>
+            <th class="px-4 py-3 text-right">Default Price</th>
+            <th class="px-4 py-3 text-right">GST %</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for svc in services %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-900">{{ svc.name }}</div>
+              {% if svc.description %}<div class="text-xs text-slate-500 truncate max-w-md">{{ svc.description }}</div>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-slate-600">{{ svc.get_category_display }}</td>
+            <td class="px-4 py-3 text-slate-600">{{ svc.get_pricing_model_display }} ({{ svc.default_unit }})</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ svc.default_price|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">{{ svc.default_gst_rate }}%</td>
+            <td class="px-4 py-3 text-right">
+              <a href="{% url 'services:edit' svc.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">Edit</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="6" class="px-4 py-10 text-center text-slate-500">
+              No services yet. Click "Load Default Services" or add one manually.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

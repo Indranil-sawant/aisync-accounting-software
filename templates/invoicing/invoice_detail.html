@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}{{ invoice.invoice_number }}{% endblock %}
+{% block page_title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <h2 class="text-xl font-semibold text-slate-900">{{ invoice.invoice_number }}</h2>
+        <span class="px-2.5 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-700">{{ invoice.get_status_display }}</span>
+      </div>
+      <p class="text-sm text-slate-500 mt-0.5">
+        Client: <a href="{% url 'clients:detail' invoice.client.pk %}" class="text-blue-600 hover:underline">{{ invoice.client.display_name }}</a>
+        {% if invoice.project %} · Project: <a href="{% url 'projects:detail' invoice.project.pk %}" class="text-blue-600 hover:underline">{{ invoice.project.name }}</a>{% endif %}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if not invoice.is_locked %}
+        <a href="{% url 'invoicing:edit' invoice.pk %}" class="btn-secondary text-xs">Edit</a>
+      {% endif %}
+      {% if invoice.status == 'draft' %}
+        <form method="post" action="{% url 'invoicing:issue' invoice.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-primary text-xs">Issue Invoice</button>
+        </form>
+      {% endif %}
+      {% if invoice.balance_due > 0 and invoice.status != 'cancelled' and invoice.status != 'void' %}
+        <a href="/payments/new/?invoice={{ invoice.pk }}" class="btn-primary text-xs">Record Payment</a>
+      {% endif %}
+      <a href="{% url 'invoicing:preview' invoice.pk %}" target="_blank" class="btn-secondary text-xs">Preview / Print</a>
+      <a href="{% url 'invoicing:pdf' invoice.pk %}" class="btn-secondary text-xs">Download PDF</a>
+      <form method="post" action="{% url 'invoicing:duplicate' invoice.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn-secondary text-xs">Duplicate</button>
+      </form>
+      {% if invoice.status != 'cancelled' and invoice.status != 'void' and not invoice.payments.exists %}
+        <form method="post" action="{% url 'invoicing:cancel' invoice.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="status" value="void">
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Void</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Financial Summary -->
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Grand Total</p>
+      <p class="text-lg font-semibold tabular-nums mt-1">{{ invoice.grand_total|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Amount Paid</p>
+      <p class="text-lg font-semibold text-emerald-700 tabular-nums mt-1">{{ invoice.amount_paid|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Balance Due</p>
+      <p class="text-lg font-semibold text-amber-700 tabular-nums mt-1">{{ invoice.balance_due|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Due Date</p>
+      <p class="text-sm font-medium text-slate-900 mt-1">{{ invoice.due_date|default:"—" }}</p>
+    </div>
+  </div>
+
+  <!-- Line Items -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100">
+      <h3 class="text-sm font-semibold text-slate-900">Itemized Breakdown</h3>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Description</th>
+            <th class="px-4 py-3 text-right">Qty / Hrs</th>
+            <th class="px-4 py-3 text-right">Rate</th>
+            <th class="px-4 py-3 text-right">Resources</th>
+            <th class="px-4 py-3 text-right">Tax</th>
+            <th class="px-4 py-3 text-right">Line Total</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for item in invoice.items.all %}
+          <tr>
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-900 whitespace-pre-line">{{ item.description }}</div>
+              {% if item.sac_code %}<div class="text-xs text-slate-400">SAC: {{ item.sac_code }}</div>{% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">
+              {% if item.billing_mode == 'hourly' %}{{ item.hours }} hrs{% else %}{{ item.quantity }} {{ item.unit }}{% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">
+              {% if item.billing_mode == 'hourly' %}{{ item.hourly_rate|inr:currency_symbol }}/hr{% else %}{{ item.unit_price|inr:currency_symbol }}{% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">{{ item.resource_charges|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">{{ item.tax_amount|inr:currency_symbol }} ({{ item.gst_rate }}%)</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ item.line_total|inr:currency_symbol }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="bg-slate-50 px-5 py-4 border-t border-slate-200 flex justify-end">
+      <div class="w-full max-w-xs space-y-1.5 text-sm">
+        <div class="flex justify-between text-slate-600"><span>Subtotal</span><span class="tabular-nums">{{ invoice.subtotal|inr:currency_symbol }}</span></div>
+        {% if invoice.discount_total > 0 %}
+        <div class="flex justify-between text-rose-600"><span>Discount</span><span class="tabular-nums">-{{ invoice.discount_total|inr:currency_symbol }}</span></div>
+        {% endif %}
+        <div class="flex justify-between text-slate-600"><span>Taxable Amount</span><span class="tabular-nums">{{ invoice.taxable_amount|inr:currency_symbol }}</span></div>
+        {% if invoice.cgst_total > 0 %}
+        <div class="flex justify-between text-slate-600"><span>CGST</span><span class="tabular-nums">{{ invoice.cgst_total|inr:currency_symbol }}</span></div>
+        <div class="flex justify-between text-slate-600"><span>SGST</span><span class="tabular-nums">{{ invoice.sgst_total|inr:currency_symbol }}</span></div>
+        {% endif %}
+        {% if invoice.igst_total > 0 %}
+        <div class="flex justify-between text-slate-600"><span>IGST</span><span class="tabular-nums">{{ invoice.igst_total|inr:currency_symbol }}</span></div>
+        {% endif %}
+        {% if invoice.additional_charges > 0 %}
+        <div class="flex justify-between text-slate-600"><span>{{ invoice.additional_charges_label }}</span><span class="tabular-nums">{{ invoice.additional_charges|inr:currency_symbol }}</span></div>
+        {% endif %}
+        <div class="flex justify-between font-semibold text-slate-900 pt-2 border-t border-slate-200"><span>Grand Total</span><span class="tabular-nums">{{ invoice.grand_total|inr:currency_symbol }}</span></div>
+        <div class="flex justify-between text-emerald-700"><span>Amount Paid</span><span class="tabular-nums font-medium">{{ invoice.amount_paid|inr:currency_symbol }}</span></div>
+        <div class="flex justify-between font-semibold {% if invoice.balance_due > 0 %}text-amber-700{% else %}text-emerald-700{% endif %} pt-1.5 border-t border-dashed border-slate-200">
+          <span>Outstanding Balance</span>
+          <span class="tabular-nums">{{ invoice.balance_due|inr:currency_symbol }}</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Payment History -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+      <h3 class="text-sm font-semibold text-slate-900">Payment History</h3>
+    </div>
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for pmt in invoice.payments.all %}
+      <div class="px-5 py-3 flex items-center justify-between">
+        <div>
+          <span class="font-medium text-slate-900">{{ pmt.payment_date }}</span>
+          <span class="ml-2 text-xs text-slate-500">{{ pmt.get_method_display }}{% if pmt.transaction_reference %} · Ref: {{ pmt.transaction_reference }}{% endif %}</span>
+        </div>
+        <div class="flex items-center gap-3">
+          {% if pmt.screenshot_path %}
+            <a href="{% url 'payments:screenshot' pmt.pk %}" target="_blank" class="text-xs font-medium text-blue-600 hover:underline">View Proof</a>
+            <form method="post" action="{% url 'payments:screenshot_delete' pmt.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="text-xs text-rose-600 hover:underline">Remove</button>
+            </form>
+          {% endif %}
+          <span class="font-medium text-emerald-700 tabular-nums">{{ pmt.amount|inr:currency_symbol }}</span>
+        </div>
+      </div>
+      {% empty %}
+      <p class="px-5 py-5 text-sm text-slate-500">No payments recorded yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

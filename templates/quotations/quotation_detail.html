@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}{{ quotation.quotation_number }}{% endblock %}
+{% block page_title %}Quotation {{ quotation.quotation_number }}{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2.5">
+        <h2 class="text-xl font-semibold text-slate-900">{{ quotation.quotation_number }}</h2>
+        <span class="px-2.5 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-700">{{ quotation.get_status_display }}</span>
+      </div>
+      <p class="text-sm text-slate-500 mt-0.5">
+        Client: <a href="{% url 'clients:detail' quotation.client.pk %}" class="text-blue-600 hover:underline">{{ quotation.client.display_name }}</a>
+        {% if quotation.title %} · {{ quotation.title }}{% endif %}
+      </p>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if quotation.status != 'converted' %}
+        <a href="{% url 'quotations:edit' quotation.pk %}" class="btn-secondary text-xs">Edit</a>
+        <form method="post" action="{% url 'quotations:set_status' quotation.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="status" value="accepted">
+          <button type="submit" class="btn-secondary text-xs">Mark Accepted</button>
+        </form>
+        <form method="post" action="{% url 'quotations:convert' quotation.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-primary text-xs">Convert to Invoice</button>
+        </form>
+      {% else %}
+        {% for inv in quotation.converted_invoices.all %}
+          <a href="{% url 'invoicing:detail' inv.pk %}" class="btn-primary text-xs">View Invoice {{ inv.invoice_number }}</a>
+        {% endfor %}
+      {% endif %}
+      <a href="{% url 'quotations:preview' quotation.pk %}" target="_blank" class="btn-secondary text-xs">Preview / Print</a>
+      <a href="{% url 'quotations:pdf' quotation.pk %}" class="btn-secondary text-xs">Download PDF</a>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Quoted Total</p>
+      <p class="text-lg font-semibold tabular-nums mt-1">{{ quotation.grand_total|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Issue Date</p>
+      <p class="text-sm font-medium mt-1">{{ quotation.issue_date }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Valid Until</p>
+      <p class="text-sm font-medium mt-1">{{ quotation.valid_until|default:"—" }}</p>
+    </div>
+  </div>
+
+  {% if quotation.project_scope or quotation.deliverables or quotation.payment_milestones %}
+  <div class="card p-6 space-y-4 text-sm">
+    {% if quotation.project_scope %}
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Scope</h3>
+        <p class="text-slate-700 whitespace-pre-line">{{ quotation.project_scope }}</p>
+      </div>
+    {% endif %}
+    {% if quotation.deliverables %}
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Deliverables</h3>
+        <p class="text-slate-700 whitespace-pre-line">{{ quotation.deliverables }}</p>
+      </div>
+    {% endif %}
+    {% if quotation.payment_milestones %}
+      <div>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1">Payment Milestones</h3>
+        <p class="text-slate-700 whitespace-pre-line">{{ quotation.payment_milestones }}</p>
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100">
+      <h3 class="text-sm font-semibold text-slate-900">Line Items</h3>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Description</th>
+            <th class="px-4 py-3 text-right">Qty / Hrs</th>
+            <th class="px-4 py-3 text-right">Tax</th>
+            <th class="px-4 py-3 text-right">Line Total</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for item in quotation.items.all %}
+          <tr>
+            <td class="px-4 py-3 whitespace-pre-line">{{ item.description }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">
+              {% if item.billing_mode == 'hourly' %}{{ item.hours }} hrs{% else %}{{ item.quantity }} {{ item.unit }}{% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">{{ item.tax_amount|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ item.line_total|inr:currency_symbol }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

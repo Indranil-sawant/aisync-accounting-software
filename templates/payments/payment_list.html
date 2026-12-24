@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}Payments{% endblock %}
+{% block page_title %}Payments{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Payments</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Track full, partial, and installment collections.</p>
+    </div>
+    <a href="{% url 'payments:create' %}" class="btn-primary text-xs sm:text-sm">+ Record Payment</a>
+  </div>
+
+  <form method="get" class="flex gap-2">
+    <select name="method" class="form-select max-w-[220px]">
+      <option value="">All Payment Methods</option>
+      {% for val, label in method_choices %}
+        <option value="{{ val }}" {% if method_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-secondary">Filter</button>
+  </form>
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Date</th>
+            <th class="px-4 py-3 text-left">Invoice #</th>
+            <th class="px-4 py-3 text-left">Client</th>
+            <th class="px-4 py-3 text-left">Method</th>
+            <th class="px-4 py-3 text-left">Reference</th>
+            <th class="px-4 py-3 text-left">Proof</th>
+            <th class="px-4 py-3 text-right">Amount</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for pmt in payments %}
+          <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 tabular-nums text-slate-600">{{ pmt.payment_date }}</td>
+            <td class="px-4 py-3 font-medium text-slate-900">
+              <a href="{% url 'invoicing:detail' pmt.invoice.pk %}" class="hover:text-blue-600">{{ pmt.invoice.invoice_number }}</a>
+            </td>
+            <td class="px-4 py-3 text-slate-600">{{ pmt.invoice.client.display_name }}</td>
+            <td class="px-4 py-3 text-slate-600">{{ pmt.get_method_display }}</td>
+            <td class="px-4 py-3 font-mono text-xs text-slate-500">{{ pmt.transaction_reference|default:"—" }}</td>
+            <td class="px-4 py-3 text-xs">
+              {% if pmt.screenshot_path %}
+                <a href="{% url 'payments:screenshot' pmt.pk %}" target="_blank" class="text-blue-600 hover:underline font-medium">View Proof</a>
+              {% else %}
+                <span class="text-slate-400">—</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold text-emerald-700">{{ pmt.amount|inr:currency_symbol }}</td>
+          </tr>
+          {% empty %}
+          <tr>
+            <td colspan="7" class="px-4 py-10 text-center text-slate-500">No payments recorded yet.</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

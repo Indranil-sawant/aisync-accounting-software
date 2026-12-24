@@ -1,0 +1,68 @@
+<aside id="app-sidebar" class="sidebar-closed fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col transition-transform duration-200 lg:translate-x-0">
+  <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200">
+    <a href="{% url 'dashboard:index' %}" class="flex items-center gap-2.5 min-w-0">
+      {% if business_logo_url %}
+        <img src="{{ business_logo_url }}" alt="{{ business_profile.business_name }}" class="h-8 w-8 rounded-md object-contain border border-slate-200 bg-white">
+      {% else %}
+        <div class="h-8 w-8 rounded-md bg-slate-900 text-white flex items-center justify-center text-sm font-semibold">AI</div>
+      {% endif %}
+      <span class="font-semibold text-sm text-slate-900 truncate">
+        {% if business_profile %}{{ business_profile.business_name }}{% else %}AIsync Invoices{% endif %}
+      </span>
+    </a>
+    <button id="sidebar-close-btn" type="button" class="lg:hidden text-slate-400 hover:text-slate-600 p-1" aria-label="Close menu">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+    </button>
+  </div>
+
+  <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
+    {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
+    <a href="{% url 'dashboard:index' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'dashboard' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Dashboard</span>
+    </a>
+
+    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billing</div>
+    <a href="{% if 'invoicing:list' %}{% url 'dashboard:index' %}{% endif %}" class="hidden"></a>
+    {% if 'invoicing' %}
+    <a href="/invoices/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'invoicing' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Invoices</span>
+    </a>
+    {% endif %}
+    <a href="/quotations/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'quotations' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Quotations</span>
+    </a>
+    <a href="/payments/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'payments' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Payments</span>
+    </a>
+
+    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Operations</div>
+    <a href="/clients/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'clients' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Clients</span>
+    </a>
+    <a href="/projects/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'projects' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Projects</span>
+    </a>
+    <a href="/services/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'services' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Services</span>
+    </a>
+    <a href="/expenses/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'expenses' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Expenses</span>
+    </a>
+
+    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">System</div>
+    <a href="{% url 'core:business_settings' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'core' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Business Settings</span>
+    </a>
+    {% endwith %}
+  </nav>
+
+  <div class="p-3 border-t border-slate-200 text-xs text-slate-500">
+    <div class="flex items-center justify-between px-2 py-1">
+      <span class="truncate font-medium text-slate-700">{{ user.get_full_name|default:user.username }}</span>
+      <form method="post" action="{% url 'accounts:logout' %}">
+        {% csrf_token %}
+        <button type="submit" class="text-slate-500 hover:text-slate-900 font-medium">Sign out</button>
+      </form>
+    </div>
+  </div>
+</aside>

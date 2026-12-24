@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}{{ project.name }}{% endblock %}
+{% block page_title %}Project Detail{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">{{ project.name }}</h2>
+      <p class="text-sm text-slate-500">Client: <a href="{% url 'clients:detail' project.client.pk %}" class="text-blue-600 hover:underline">{{ project.client.display_name }}</a> · {{ project.get_status_display }}</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a href="/invoices/new/?client={{ project.client.pk }}&project={{ project.pk }}" class="btn-primary text-xs">+ Invoice Project</a>
+      <a href="/expenses/new/?project={{ project.pk }}" class="btn-secondary text-xs">+ Add Expense</a>
+      <a href="{% url 'projects:edit' project.pk %}" class="btn-secondary text-xs">Edit</a>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Quoted Price</p>
+      <p class="text-lg font-semibold tabular-nums mt-1">{{ project.quoted_price|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Total Invoiced</p>
+      <p class="text-lg font-semibold tabular-nums mt-1">{{ project.total_invoiced|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Internal Expenses</p>
+      <p class="text-lg font-semibold text-rose-700 tabular-nums mt-1">{{ project.total_expenses|inr:currency_symbol }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Net Profitability</p>
+      <p class="text-lg font-semibold text-emerald-700 tabular-nums mt-1">{{ project.net_profit|inr:currency_symbol }}</p>
+    </div>
+  </div>
+
+  {% if project.notes %}
+  <div class="card p-5">
+    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Project Notes</h3>
+    <p class="text-sm text-slate-700 whitespace-pre-line">{{ project.notes }}</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

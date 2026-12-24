@@ -1,0 +1,11 @@
+<header class="h-16 bg-white border-b border-slate-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between sticky top-0 z-20">
+  <div class="flex items-center gap-3">
+    <button id="sidebar-open-btn" type="button" class="lg:hidden p-1.5 rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100" aria-label="Open menu">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <h1 class="text-base font-semibold text-slate-900">{% block page_title %}{% endblock %}</h1>
+  </div>
+  <div class="flex items-center gap-2">
+    <a href="/invoices/new/" class="btn-primary text-xs sm:text-sm py-1.5 px-3">+ New Invoice</a>
+  </div>
+</header>

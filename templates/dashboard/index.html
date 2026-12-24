@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% load currency_tags %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <!-- Header & Quick Actions -->
+  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Business Overview</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Real-time invoicing, collections, outstanding balances, and project health.</p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <a href="{% url 'invoicing:create' %}" class="btn-primary text-xs">+ Create Invoice</a>
+      <a href="{% url 'quotations:create' %}" class="btn-secondary text-xs">+ Create Quotation</a>
+      <a href="{% url 'clients:create' %}" class="btn-secondary text-xs">+ Add Client</a>
+      <a href="{% url 'projects:create' %}" class="btn-secondary text-xs">+ Add Project</a>
+      <a href="{% url 'payments:create' %}" class="btn-secondary text-xs">Record Payment</a>
+    </div>
+  </div>
+
+  <!-- Primary KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="card p-5 border-l-4 border-l-slate-900">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Invoiced</p>
+      </div>
+      <p class="text-2xl font-semibold text-slate-900 tabular-nums mt-2">{{ total_invoiced|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">Issued &amp; active invoices</p>
+    </div>
+
+    <div class="card p-5 border-l-4 border-l-emerald-600">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Collected</p>
+      </div>
+      <p class="text-2xl font-semibold text-emerald-700 tabular-nums mt-2">{{ total_collected|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">Verified payments received</p>
+    </div>
+
+    <div class="card p-5 border-l-4 border-l-amber-500">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Outstanding</p>
+      </div>
+      <p class="text-2xl font-semibold text-amber-700 tabular-nums mt-2">{{ outstanding_payments|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">Pending client receivables</p>
+    </div>
+
+    <div class="card p-5 border-l-4 border-l-rose-600">
+      <div class="flex items-center justify-between">
+        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Overdue ({{ overdue_count }})</p>
+      </div>
+      <p class="text-2xl font-semibold text-rose-700 tabular-nums mt-2">{{ overdue_amount|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">Past due date</p>
+    </div>
+  </div>
+
+  <!-- Secondary KPIs -->
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+    <a href="{% url 'clients:list' %}" class="card p-4 flex items-center justify-between hover:border-slate-300 transition-colors">
+      <span class="text-xs font-medium text-slate-500">Active Clients</span>
+      <span class="text-lg font-semibold text-slate-900 tabular-nums">{{ total_clients }}</span>
+    </a>
+    <a href="{% url 'projects:list' %}" class="card p-4 flex items-center justify-between hover:border-slate-300 transition-colors">
+      <span class="text-xs font-medium text-slate-500">Active Projects</span>
+      <span class="text-lg font-semibold text-slate-900 tabular-nums">{{ active_projects }}</span>
+    </a>
+    <a href="{% url 'expenses:list' %}" class="card p-4 flex items-center justify-between hover:border-slate-300 transition-colors">
+      <span class="text-xs font-medium text-slate-500">Internal Expenses</span>
+      <span class="text-lg font-semibold text-slate-900 tabular-nums">{{ total_expenses|inr:currency_symbol }}</span>
+    </a>
+  </div>
+
+  <!-- Monthly Revenue -->
+  {% if monthly_revenue %}
+  <div class="card p-5">
+    <h3 class="text-sm font-semibold text-slate-900 mb-3">Monthly Revenue (Collections)</h3>
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      {% for row in monthly_revenue %}
+        <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
+          <p class="text-xs font-medium text-slate-500">{{ row.month|date:"M Y" }}</p>
+          <p class="text-sm font-semibold text-slate-900 tabular-nums mt-1">{{ row.total|inr:currency_symbol }}</p>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Recent Invoices & Recent Payments -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="card overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-900">Recent Invoices</h3>
+        <a href="{% url 'invoicing:list' %}" class="text-xs font-medium text-blue-600 hover:underline">View all</a>
+      </div>
+      <div class="divide-y divide-slate-100 text-sm">
+        {% for inv in recent_invoices %}
+          <div class="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/70 transition-colors">
+            <div>
+              <div class="flex items-center gap-2">
+                <a href="{% url 'invoicing:detail' inv.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ inv.invoice_number }}</a>
+                <span class="px-2 py-0.5 text-[10px] font-medium rounded-full
+                  {% if inv.status == 'paid' %}bg-emerald-50 text-emerald-700
+                  {% elif inv.status == 'partially_paid' %}bg-blue-50 text-blue-700
+                  {% elif inv.status == 'overdue' or inv.is_overdue %}bg-rose-50 text-rose-700
+                  {% elif inv.status == 'draft' %}bg-slate-100 text-slate-600
+                  {% else %}bg-amber-50 text-amber-700{% endif %}">
+                  {{ inv.get_status_display }}
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 mt-0.5">{{ inv.client.display_name }} · {{ inv.issue_date }}</p>
+            </div>
+            <div class="text-right tabular-nums">
+              <div class="font-medium text-slate-900">{{ inv.grand_total|inr:currency_symbol }}</div>
+              {% if inv.balance_due > 0 %}
+                <div class="text-xs text-amber-600">Due: {{ inv.balance_due|inr:currency_symbol }}</div>
+              {% elif inv.amount_paid > 0 %}
+                <div class="text-xs text-emerald-600">Settled</div>
+              {% endif %}
+            </div>
+          </div>
+        {% empty %}
+          <p class="px-5 py-6 text-sm text-slate-500">No invoices created yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="card overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-900">Recent Payments</h3>
+        <a href="{% url 'payments:list' %}" class="text-xs font-medium text-blue-600 hover:underline">View all</a>
+      </div>
+      <div class="divide-y divide-slate-100 text-sm">
+        {% for pmt in recent_payments %}
+          <div class="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/70 transition-colors">
+            <div>
+              <a href="{% url 'invoicing:detail' pmt.invoice.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ pmt.invoice.invoice_number }}</a>
+              <p class="text-xs text-slate-500 mt-0.5">{{ pmt.payment_date }} · {{ pmt.get_method_display }}</p>
+            </div>
+            <span class="font-semibold text-emerald-700 tabular-nums">{{ pmt.amount|inr:currency_symbol }}</span>
+          </div>
+        {% empty %}
+          <p class="px-5 py-6 text-sm text-slate-500">No payments recorded yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
