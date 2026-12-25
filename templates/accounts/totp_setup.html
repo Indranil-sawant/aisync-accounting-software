@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Setup 2FA{% endblock %}
+{% block page_title %}Setup Two-Factor Authentication{% endblock %}
+{% block content %}
+<div class="max-w-md space-y-6">
+  <div class="card p-6 space-y-4">
+    <h2 class="text-base font-semibold text-slate-900">Authenticator App Setup</h2>
+    <p class="text-sm text-slate-600">Add this secret key to Google Authenticator, 1Password, or Authy, then enter the 6-digit code below.</p>
+    <div class="p-3 rounded-lg bg-slate-50 border border-slate-200 font-mono text-xs break-all select-all">{{ secret }}</div>
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1">6-Digit Verification Code</label>
+        {{ form.code }}
+      </div>
+      <div class="flex gap-2">
+        <button type="submit" class="btn-primary">Verify &amp; Enable</button>
+        <a href="{% url 'accounts:security' %}" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

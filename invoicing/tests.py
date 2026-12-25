@@ -6,6 +6,7 @@ from django.urls import reverse
 from clients.models import Client
 from invoicing.calculations import calculate_document_totals
 from invoicing.models import Invoice, InvoiceItem, InvoiceSequence
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -133,8 +134,9 @@ class FinancialCalculationTests(TestCase):
 class InvoiceWorkflowTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='dev', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.user)
         self.client.login(username='dev', password='Password123!')
-        self.customer = Client.objects.create(name='Ananya Verma', company_name='Verma Labs', state_code='27')
+        self.customer = Client.objects.create(workspace=self.ws, name='Ananya Verma', company_name='Verma Labs', state_code='27')
 
     def test_sequence_numbering_by_financial_year(self):
         n1 = InvoiceSequence.next_number('INV', 'INV', ref_date=date(2026, 5, 1))

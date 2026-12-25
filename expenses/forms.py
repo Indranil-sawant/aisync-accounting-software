@@ -18,7 +18,10 @@ class ResourceExpenseForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 2}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, workspace=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['project'].queryset = Project.objects.select_related('client').all()
+        qs = Project.objects.select_related('client').all()
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        self.fields['project'].queryset = qs
         self.fields['project'].required = False

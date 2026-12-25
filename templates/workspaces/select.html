@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Select Workspace{% endblock %}
+{% block page_title %}Select Workspace{% endblock %}
+{% block content %}
+<div class="max-w-3xl mx-auto space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Your Workspaces</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Choose a workspace to open or create a new organization.</p>
+    </div>
+    <a href="{% url 'workspaces:create' %}" class="btn-primary text-xs">+ Create Workspace</a>
+  </div>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    {% for m in memberships %}
+    <form method="post" action="{% url 'workspaces:switch' %}" class="card p-5 flex flex-col justify-between gap-4 hover:border-slate-300 transition-colors">
+      {% csrf_token %}
+      <input type="hidden" name="workspace_id" value="{{ m.workspace.pk }}">
+      <div>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-semibold text-slate-900 truncate">{{ m.workspace.name }}</h3>
+          <span class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 text-slate-700">{{ m.get_role_display }}</span>
+        </div>
+        <p class="text-xs text-slate-500 mt-1">{{ m.workspace.slug }} · {{ m.workspace.get_status_display }}</p>
+      </div>
+      <button type="submit" class="btn-secondary w-full text-xs">Open Workspace &rarr;</button>
+    </form>
+    {% empty %}
+    <div class="sm:col-span-2 card p-8 text-center space-y-3">
+      <p class="text-sm text-slate-600">You do not belong to any active workspace yet.</p>
+      <a href="{% url 'workspaces:create' %}" class="btn-primary inline-flex text-xs">Create Your First Workspace</a>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Two-Factor Authentication{% endblock %}
+{% block auth_content %}
+<div class="min-h-screen flex items-center justify-center px-4 bg-slate-50">
+  <div class="card p-7 max-w-sm w-full space-y-5">
+    <div>
+      <h1 class="text-lg font-semibold text-slate-900">Two-Factor Authentication</h1>
+      <p class="text-sm text-slate-500 mt-1">Enter the 6-digit code from your authenticator app.</p>
+    </div>
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      {{ form.code }}
+      <button type="submit" class="btn-primary w-full py-2.5">Verify Code</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

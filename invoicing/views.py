@@ -19,6 +19,7 @@ from invoicing.models import Invoice, InvoiceItem, InvoiceSequence
 from payments.models import Payment
 from projects.models import Project
 from services.models import ServiceItem
+from workspaces.permissions import workspace_permission_required
 
 
 def _parse_decimal(val, default='0.00'):
@@ -30,7 +31,7 @@ def _parse_decimal(val, default='0.00'):
         return Decimal(default)
 
 
-def _extract_items_from_post(post_data):
+def _extract_items_from_post(post_data, workspace=None):
     """Parse dynamic line item arrays from Smart Invoice Builder POST payload."""
     descriptions = post_data.getlist('item_description')
     services = post_data.getlist('item_service')
@@ -45,14 +46,21 @@ def _extract_items_from_post(post_data):
     discounts = post_data.getlist('item_discount_amount')
     gst_rates = post_data.getlist('item_gst_rate')
 
+    valid_service_ids = set()
+    if workspace is not None:
+        valid_service_ids = set(ServiceItem.objects.filter(workspace=workspace).values_list('id', flat=True))
+
     items = []
     for idx, desc in enumerate(descriptions):
         desc_clean = (desc or '').strip()
         if not desc_clean:
             continue
         svc_id = services[idx] if idx < len(services) else ''
+        parsed_svc_id = int(svc_id) if str(svc_id).isdigit() else None
+        if workspace is not None and parsed_svc_id not in valid_service_ids:
+            parsed_svc_id = None
         items.append({
-            'service_id': int(svc_id) if str(svc_id).isdigit() else None,
+            'service_id': parsed_svc_id,
             'description': desc_clean,
             'sac_code': (sac_codes[idx] if idx < len(sac_codes) else '').strip(),
             'billing_mode': billing_modes[idx] if idx < len(billing_modes) and billing_modes[idx] in ('fixed', 'hourly') else 'fixed',
@@ -69,9 +77,9 @@ def _extract_items_from_post(post_data):
     return items
 
 
-def _builder_context(form, invoice=None, items=None):
-    profile = BusinessProfile.get_solo()
-    services = ServiceItem.objects.filter(is_active=True)
+def _builder_context(form, workspace, invoice=None, items=None):
+    profile = BusinessProfile.get_for_workspace(workspace)
+    services = ServiceItem.objects.filter(workspace=workspace, is_active=True)
     services_json = json.dumps([
         {
             'id': s.pk,
@@ -86,11 +94,11 @@ def _builder_context(form, invoice=None, items=None):
         for s in services
     ])
     clients_state_json = json.dumps({
-        str(c.pk): c.state_code for c in Client.objects.filter(is_archived=False)
+        str(c.pk): c.state_code for c in Client.objects.filter(workspace=workspace, is_archived=False)
     })
     projects_json = json.dumps([
         {'id': p.pk, 'name': p.name, 'client_id': p.client_id}
-        for p in Project.objects.all().order_by('name')
+        for p in Project.objects.filter(workspace=workspace).order_by('name')
     ])
     return {
         'form': form,
@@ -109,10 +117,11 @@ def _builder_context(form, invoice=None, items=None):
 
 
 @login_required
+@workspace_permission_required('invoices.view')
 def invoice_list(request):
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
-    invoices = Invoice.objects.select_related('client', 'project').all()
+    invoices = Invoice.objects.filter(workspace=request.workspace).select_related('client', 'project')
     if query:
         invoices = invoices.filter(
             Q(invoice_number__icontains=query)
@@ -166,6 +175,7 @@ def _record_immediate_payment(request, invoice, payment_mode: str):
         )
 
     Payment.objects.create(
+        workspace=invoice.workspace,
         invoice=invoice,
         amount=pay_amount,
         payment_date=payment_date_raw,
@@ -178,8 +188,10 @@ def _record_immediate_payment(request, invoice, payment_mode: str):
 
 
 @login_required
+@workspace_permission_required('invoices.create')
 def invoice_create(request):
-    profile = BusinessProfile.get_solo()
+    ws = request.workspace
+    profile = BusinessProfile.get_for_workspace(ws)
     initial = {
         'issue_date': timezone.localdate(),
         'due_date': timezone.localdate() + timedelta(days=15),
@@ -191,8 +203,8 @@ def invoice_create(request):
         initial['project'] = request.GET.get('project')
 
     if request.method == 'POST':
-        form = InvoiceForm(request.POST)
-        parsed_items = _extract_items_from_post(request.POST)
+        form = InvoiceForm(request.POST, workspace=ws)
+        parsed_items = _extract_items_from_post(request.POST, workspace=ws)
         if not parsed_items:
             messages.error(request, 'Please add at least one invoice line item.')
         elif form.is_valid():
@@ -204,10 +216,12 @@ def invoice_create(request):
             try:
                 with transaction.atomic():
                     invoice = form.save(commit=False)
+                    invoice.workspace = ws
                     invoice.invoice_number = InvoiceSequence.next_number(
                         InvoiceSequence.DOC_INVOICE,
                         profile.invoice_prefix or 'INV',
                         ref_date=invoice.issue_date,
+                        workspace=ws,
                     )
                     invoice.status = Invoice.STATUS_SENT if (action == 'issue' or has_payment) else Invoice.STATUS_DRAFT
                     invoice.capture_snapshots()
@@ -228,27 +242,30 @@ def invoice_create(request):
                         entity_type='Invoice',
                         entity_id=invoice.pk,
                         description=f'Created invoice {invoice.invoice_number} ({invoice.get_status_display()}).',
+                        workspace=ws,
                     )
                 messages.success(request, f'Invoice {invoice.invoice_number} saved ({invoice.get_status_display()}).')
                 return redirect('invoicing:detail', pk=invoice.pk)
             except (ValidationError, StorageServiceError) as exc:
                 messages.error(request, str(exc))
     else:
-        form = InvoiceForm(initial=initial)
+        form = InvoiceForm(initial=initial, workspace=ws)
 
-    return render(request, 'invoicing/invoice_builder.html', _builder_context(form))
+    return render(request, 'invoicing/invoice_builder.html', _builder_context(form, workspace=ws))
 
 
 @login_required
+@workspace_permission_required('invoices.edit')
 def invoice_edit(request, pk):
-    invoice = get_object_or_404(Invoice, pk=pk)
+    ws = request.workspace
+    invoice = get_object_or_404(Invoice, pk=pk, workspace=ws)
     if invoice.is_locked:
         messages.warning(request, 'Cancelled or void invoices cannot be edited. Duplicate it to create a new draft.')
         return redirect('invoicing:detail', pk=invoice.pk)
 
     if request.method == 'POST':
-        form = InvoiceForm(request.POST, instance=invoice)
-        parsed_items = _extract_items_from_post(request.POST)
+        form = InvoiceForm(request.POST, instance=invoice, workspace=ws)
+        parsed_items = _extract_items_from_post(request.POST, workspace=ws)
         if not parsed_items:
             messages.error(request, 'Please add at least one invoice line item.')
         elif form.is_valid():
@@ -279,49 +296,54 @@ def invoice_edit(request, pk):
                         entity_type='Invoice',
                         entity_id=invoice.pk,
                         description=f'Updated invoice {invoice.invoice_number}.',
+                        workspace=ws,
                     )
                 messages.success(request, f'Invoice {invoice.invoice_number} updated.')
                 return redirect('invoicing:detail', pk=invoice.pk)
             except (ValidationError, StorageServiceError) as exc:
                 messages.error(request, str(exc))
     else:
-        form = InvoiceForm(instance=invoice)
+        form = InvoiceForm(instance=invoice, workspace=ws)
 
     return render(
         request,
         'invoicing/invoice_builder.html',
-        _builder_context(form, invoice=invoice, items=list(invoice.items.all())),
+        _builder_context(form, workspace=ws, invoice=invoice, items=list(invoice.items.all())),
     )
 
 
 @login_required
+@workspace_permission_required('invoices.view')
 def invoice_detail(request, pk):
     invoice = get_object_or_404(
         Invoice.objects.select_related('client', 'project', 'source_quotation').prefetch_related('items', 'payments'),
         pk=pk,
+        workspace=request.workspace,
     )
     return render(request, 'invoicing/invoice_detail.html', {'invoice': invoice})
 
 
 @login_required
+@workspace_permission_required('invoices.edit')
 @require_POST
 def invoice_issue(request, pk):
-    invoice = get_object_or_404(Invoice, pk=pk)
+    invoice = get_object_or_404(Invoice, pk=pk, workspace=request.workspace)
     if invoice.status == Invoice.STATUS_DRAFT:
         with transaction.atomic():
             invoice.status = Invoice.STATUS_SENT
             invoice.capture_snapshots()
             invoice.recalculate_totals(save=True)
             invoice.save(update_fields=['status', 'business_snapshot', 'client_snapshot', 'updated_at'])
-            ActivityLog.log(request.user, 'issued', 'Invoice', invoice.pk, f'Issued invoice {invoice.invoice_number}.')
+            ActivityLog.log(request.user, 'issued', 'Invoice', invoice.pk, f'Issued invoice {invoice.invoice_number}.', workspace=request.workspace)
         messages.success(request, f'Invoice {invoice.invoice_number} marked as Sent / Issued.')
     return redirect('invoicing:detail', pk=invoice.pk)
 
 
 @login_required
+@workspace_permission_required('invoices.delete')
 @require_POST
 def invoice_cancel(request, pk):
-    invoice = get_object_or_404(Invoice, pk=pk)
+    invoice = get_object_or_404(Invoice, pk=pk, workspace=request.workspace)
     new_status = request.POST.get('status', Invoice.STATUS_CANCELLED)
     if new_status not in (Invoice.STATUS_CANCELLED, Invoice.STATUS_VOID):
         new_status = Invoice.STATUS_CANCELLED
@@ -330,19 +352,22 @@ def invoice_cancel(request, pk):
         return redirect('invoicing:detail', pk=invoice.pk)
     invoice.status = new_status
     invoice.save(update_fields=['status', 'updated_at'])
-    ActivityLog.log(request.user, new_status, 'Invoice', invoice.pk, f'Marked invoice {invoice.invoice_number} as {new_status}.')
+    ActivityLog.log(request.user, new_status, 'Invoice', invoice.pk, f'Marked invoice {invoice.invoice_number} as {new_status}.', workspace=request.workspace)
     messages.success(request, f'Invoice {invoice.invoice_number} marked as {invoice.get_status_display()}.')
     return redirect('invoicing:detail', pk=invoice.pk)
 
 
 @login_required
+@workspace_permission_required('invoices.create')
 @require_POST
 def invoice_duplicate(request, pk):
-    original = get_object_or_404(Invoice.objects.prefetch_related('items'), pk=pk)
-    profile = BusinessProfile.get_solo()
+    ws = request.workspace
+    original = get_object_or_404(Invoice.objects.prefetch_related('items'), pk=pk, workspace=ws)
+    profile = BusinessProfile.get_for_workspace(ws)
     with transaction.atomic():
         new_inv = Invoice.objects.create(
-            invoice_number=InvoiceSequence.next_number(InvoiceSequence.DOC_INVOICE, profile.invoice_prefix or 'INV'),
+            workspace=ws,
+            invoice_number=InvoiceSequence.next_number(InvoiceSequence.DOC_INVOICE, profile.invoice_prefix or 'INV', workspace=ws),
             client=original.client,
             project=original.project,
             status=Invoice.STATUS_DRAFT,
@@ -377,26 +402,30 @@ def invoice_duplicate(request, pk):
                 sort_order=item.sort_order,
             )
         new_inv.recalculate_totals(save=True)
-        ActivityLog.log(request.user, 'duplicated', 'Invoice', new_inv.pk, f'Duplicated {original.invoice_number} to {new_inv.invoice_number}.')
+        ActivityLog.log(request.user, 'duplicated', 'Invoice', new_inv.pk, f'Duplicated {original.invoice_number} to {new_inv.invoice_number}.', workspace=ws)
     messages.success(request, f'Duplicated to new draft invoice {new_inv.invoice_number}.')
     return redirect('invoicing:edit', pk=new_inv.pk)
 
 
 @login_required
+@workspace_permission_required('invoices.view')
 def invoice_preview(request, pk):
     invoice = get_object_or_404(
         Invoice.objects.select_related('client', 'project').prefetch_related('items', 'payments'),
         pk=pk,
+        workspace=request.workspace,
     )
     return render(request, 'invoicing/invoice_pdf.html', {'invoice': invoice, 'is_preview': True})
 
 
 @login_required
+@workspace_permission_required('invoices.view')
 def invoice_pdf(request, pk):
     from invoicing.pdf import render_invoice_pdf
     invoice = get_object_or_404(
         Invoice.objects.select_related('client', 'project').prefetch_related('items', 'payments'),
         pk=pk,
+        workspace=request.workspace,
     )
     pdf_bytes = render_invoice_pdf(invoice, request=request)
     response = HttpResponse(pdf_bytes, content_type='application/pdf')

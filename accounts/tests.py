@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -8,6 +9,7 @@ User = get_user_model()
 class AuthenticationTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='admin', password='OldPassword123!')
+        setup_user_workspace(self.user)
 
     def test_dashboard_redirects_unauthenticated(self):
         response = self.client.get(reverse('dashboard:index'))

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Workspace Unavailable{% endblock %}
+{% block auth_content %}
+<div class="min-h-screen flex items-center justify-center px-4 bg-slate-50">
+  <div class="card p-7 max-w-md w-full text-center space-y-4">
+    <h1 class="text-xl font-semibold text-slate-900">Workspace {{ workspace.get_status_display }}</h1>
+    <p class="text-sm text-slate-600">
+      Access to <strong>{{ workspace.name }}</strong> is currently unavailable ({{ workspace.get_status_display }}).
+    </p>
+    <a href="{% url 'workspaces:select' %}" class="btn-secondary inline-flex">Switch Workspace</a>
+  </div>
+</div>
+{% endblock %}

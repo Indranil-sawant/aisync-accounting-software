@@ -28,7 +28,7 @@ def _resolve_logo_src(profile: BusinessProfile, is_preview: bool = False) -> str
 
 
 def render_invoice_pdf(invoice, request=None) -> bytes:
-    profile = BusinessProfile.get_solo()
+    profile = BusinessProfile.get_for_workspace(invoice.workspace)
     html_string = render_to_string(
         'invoicing/invoice_pdf.html',
         {
@@ -45,7 +45,7 @@ def render_invoice_pdf(invoice, request=None) -> bytes:
 
 
 def render_quotation_pdf(quotation, request=None) -> bytes:
-    profile = BusinessProfile.get_solo()
+    profile = BusinessProfile.get_for_workspace(quotation.workspace)
     html_string = render_to_string(
         'quotations/quotation_pdf.html',
         {

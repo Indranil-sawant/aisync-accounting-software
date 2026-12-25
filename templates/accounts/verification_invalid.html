@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Invalid Verification Link{% endblock %}
+{% block auth_content %}
+<div class="min-h-screen flex items-center justify-center px-4 bg-slate-50">
+  <div class="card p-7 max-w-md w-full text-center space-y-4">
+    <h1 class="text-xl font-semibold text-slate-900">Verification Link Invalid or Expired</h1>
+    <p class="text-sm text-slate-600">This verification link has already been used or has expired.</p>
+    <a href="{% url 'accounts:login' %}" class="btn-primary inline-flex">Go to Sign In</a>
+  </div>
+</div>
+{% endblock %}

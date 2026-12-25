@@ -32,6 +32,13 @@ class Project(TimeStampedModel):
         (BILLING_MIXED, 'Mixed'),
     ]
 
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='projects',
+    )
     client = models.ForeignKey(
         'clients.Client',
         on_delete=models.PROTECT,

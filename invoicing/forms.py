@@ -29,8 +29,13 @@ class InvoiceForm(forms.ModelForm):
             'terms_and_conditions': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, workspace=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['client'].queryset = Client.objects.filter(is_archived=False)
-        self.fields['project'].queryset = Project.objects.select_related('client').all()
+        client_qs = Client.objects.filter(is_archived=False)
+        project_qs = Project.objects.select_related('client').all()
+        if workspace is not None:
+            client_qs = client_qs.filter(workspace=workspace)
+            project_qs = project_qs.filter(workspace=workspace)
+        self.fields['client'].queryset = client_qs
+        self.fields['project'].queryset = project_qs
         self.fields['project'].required = False

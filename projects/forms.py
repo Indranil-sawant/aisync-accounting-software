@@ -22,6 +22,9 @@ class ProjectForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 3}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, workspace=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['client'].queryset = Client.objects.filter(is_archived=False)
+        qs = Client.objects.filter(is_archived=False)
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        self.fields['client'].queryset = qs

@@ -7,6 +7,7 @@ from django.test import TestCase
 from django.urls import reverse
 from core.models import ActivityLog, BusinessProfile
 from core.templatetags.currency_tags import format_indian_number, inr_filter
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -23,6 +24,7 @@ class CurrencyFormatTests(TestCase):
 class BusinessSettingsTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='freelancer', password='StrongPassword123!')
+        self.ws, _ = setup_user_workspace(self.user)
 
     def test_settings_requires_login(self):
         response = self.client.get(reverse('core:business_settings'))
@@ -53,7 +55,7 @@ class BusinessSettingsTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 302)
-        profile = BusinessProfile.get_solo()
+        profile = BusinessProfile.get_for_workspace(self.ws)
         self.assertEqual(profile.business_name, 'Indranil Dev Studio')
         self.assertEqual(profile.gstin, '27ABCDE1234F1Z5')
         self.assertTrue(bool(profile.logo) or bool(profile.logo_path))

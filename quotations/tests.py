@@ -5,6 +5,7 @@ from django.urls import reverse
 from clients.models import Client
 from invoicing.models import Invoice
 from quotations.models import Quotation
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -12,8 +13,9 @@ User = get_user_model()
 class QuotationTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='dev', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.user)
         self.client.login(username='dev', password='Password123!')
-        self.customer = Client.objects.create(name='Vikram Mehta', company_name='Mehta Retail')
+        self.customer = Client.objects.create(workspace=self.ws, name='Vikram Mehta', company_name='Mehta Retail')
 
     def test_create_and_convert_quotation_preserves_original(self):
         resp = self.client.post(

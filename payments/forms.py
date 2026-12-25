@@ -23,11 +23,14 @@ class PaymentForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'class': 'form-textarea', 'rows': 2}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, workspace=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields['invoice'].queryset = Invoice.objects.exclude(
+        qs = Invoice.objects.exclude(
             status__in=[Invoice.STATUS_CANCELLED, Invoice.STATUS_VOID, Invoice.STATUS_PAID]
         ).select_related('client')
+        if workspace is not None:
+            qs = qs.filter(workspace=workspace)
+        self.fields['invoice'].queryset = qs
 
     def clean_screenshot(self):
         file_obj = self.cleaned_data.get('screenshot')

@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.urls import reverse
 from clients.models import Client
 from projects.models import Project
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -11,8 +12,9 @@ User = get_user_model()
 class ProjectTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='tester', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.user)
         self.client.login(username='tester', password='Password123!')
-        self.customer = Client.objects.create(name='Priya Nair', company_name='Nair Digital')
+        self.customer = Client.objects.create(workspace=self.ws, name='Priya Nair', company_name='Nair Digital')
 
     def test_create_project(self):
         resp = self.client.post(

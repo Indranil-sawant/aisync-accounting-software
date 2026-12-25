@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Confirm Password{% endblock %}
+{% block page_title %}Security Confirmation{% endblock %}
+{% block content %}
+<div class="max-w-md mx-auto">
+  <div class="card p-6 space-y-4">
+    <h2 class="text-base font-semibold text-slate-900">Confirm your password</h2>
+    <p class="text-sm text-slate-500">Please re-enter your password to continue with this sensitive action.</p>
+    <form method="post" class="space-y-4">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ next }}">
+      {{ form.password }}
+      <button type="submit" class="btn-primary w-full">Confirm &amp; Continue</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

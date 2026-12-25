@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Workspace Audit Logs{% endblock %}
+{% block page_title %}Workspace Audit Logs{% endblock %}
+{% block content %}
+<div class="space-y-5">
+  <div>
+    <h2 class="text-xl font-semibold text-slate-900">Audit Logs</h2>
+    <p class="text-sm text-slate-500 mt-0.5">Security, membership, and billing events for {{ current_workspace.name }}.</p>
+  </div>
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Timestamp</th>
+            <th class="px-4 py-3 text-left">User</th>
+            <th class="px-4 py-3 text-left">Action</th>
+            <th class="px-4 py-3 text-left">Description</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for log in logs %}
+          <tr>
+            <td class="px-4 py-3 text-xs text-slate-500 whitespace-nowrap">{{ log.created_at }}</td>
+            <td class="px-4 py-3 text-xs text-slate-700">{{ log.user.email|default:log.user.username|default:"System" }}</td>
+            <td class="px-4 py-3 text-xs font-medium text-slate-900">{{ log.action }}</td>
+            <td class="px-4 py-3 text-xs text-slate-600">{{ log.description }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No audit entries yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

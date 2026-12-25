@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Members &amp; Roles{% endblock %}
+{% block page_title %}Members &amp; Roles{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div>
+      <h2 class="text-xl font-semibold text-slate-900">Workspace Members</h2>
+      <p class="text-sm text-slate-500 mt-0.5">Manage team access, roles, and invitations for {{ current_workspace.name }}.</p>
+    </div>
+  </div>
+
+  {% if 'members.invite' in workspace_perms %}
+  <div class="card p-6 space-y-4">
+    <h3 class="text-sm font-semibold text-slate-900">Invite Team Member</h3>
+    <form method="post" action="{% url 'ws:invite_member' current_workspace.slug %}" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+      {% csrf_token %}
+      <div class="sm:col-span-6">
+        <label class="block text-xs font-medium text-slate-700 mb-1">Email Address *</label>
+        <input type="email" name="email" required class="form-input" placeholder="colleague@company.com">
+      </div>
+      <div class="sm:col-span-4">
+        <label class="block text-xs font-medium text-slate-700 mb-1">Role</label>
+        <select name="role" class="form-select">
+          {% for val, label in assignable_roles %}
+            <option value="{{ val }}">{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <button type="submit" class="btn-primary w-full">Send Invite</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
+
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100">
+      <h3 class="text-sm font-semibold text-slate-900">Active &amp; Suspended Members</h3>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">User</th>
+            <th class="px-4 py-3 text-left">Role</th>
+            <th class="px-4 py-3 text-left">Status</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for m in members %}
+          <tr>
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-900">{{ m.user.first_name|default:m.user.username }}</div>
+              <div class="text-xs text-slate-500">{{ m.user.email }}</div>
+            </td>
+            <td class="px-4 py-3">
+              {% if 'members.assign_roles' in workspace_perms %}
+                <form method="post" action="{% url 'ws:update_member_role' current_workspace.slug m.pk %}" class="flex items-center gap-2">
+                  {% csrf_token %}
+                  <select name="role" class="form-select text-xs py-1 max-w-[190px]">
+                    {% for val, label in assignable_roles %}
+                      <option value="{{ val }}" {% if m.role == val %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  <button type="submit" class="btn-secondary text-xs py-1 px-2.5">Save</button>
+                </form>
+              {% else %}
+                <span class="text-xs font-medium text-slate-700">{{ m.get_role_display }}</span>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 text-xs rounded-full {% if m.status == 'active' %}bg-emerald-50 text-emerald-700{% else %}bg-amber-50 text-amber-700{% endif %}">
+                {{ m.get_status_display }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              {% if 'members.remove' in workspace_perms %}
+                <form method="post" action="{% url 'ws:change_member_status' current_workspace.slug m.pk %}" class="inline-flex gap-1.5">
+                  {% csrf_token %}
+                  {% if m.status == 'active' %}
+                    <button type="submit" name="status" value="suspended" class="text-xs text-amber-700 hover:underline px-1.5 py-1">Suspend</button>
+                  {% else %}
+                    <button type="submit" name="status" value="active" class="text-xs text-emerald-700 hover:underline px-1.5 py-1">Activate</button>
+                  {% endif %}
+                  <button type="submit" name="status" value="removed" class="text-xs text-rose-600 hover:underline px-1.5 py-1">Remove</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if invitations %}
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100">
+      <h3 class="text-sm font-semibold text-slate-900">Pending Invitations</h3>
+    </div>
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for inv in invitations %}
+      <div class="px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <div class="font-medium text-slate-900">{{ inv.email }}</div>
+          <div class="text-xs text-slate-500">{{ inv.get_role_display }} · Expires {{ inv.expires_at }}</div>
+        </div>
+        {% if 'members.invite' in workspace_perms %}
+        <form method="post" action="{% url 'ws:revoke_invitation' current_workspace.slug inv.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Revoke</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

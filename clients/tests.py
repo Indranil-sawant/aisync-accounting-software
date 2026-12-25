@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from clients.models import Client
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -9,6 +10,7 @@ User = get_user_model()
 class ClientManagementTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='tester', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.user)
         self.client.login(username='tester', password='Password123!')
 
     def test_create_search_edit_and_archive_client(self):

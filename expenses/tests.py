@@ -5,6 +5,7 @@ from django.urls import reverse
 from clients.models import Client
 from expenses.models import ResourceExpense
 from projects.models import Project
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -12,9 +13,10 @@ User = get_user_model()
 class ExpenseTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='dev', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.user)
         self.client.login(username='dev', password='Password123!')
-        self.customer = Client.objects.create(name='Neha Gupta')
-        self.project = Project.objects.create(client=self.customer, name='SaaS App', quoted_price=Decimal('50000.00'))
+        self.customer = Client.objects.create(workspace=self.ws, name='Neha Gupta')
+        self.project = Project.objects.create(workspace=self.ws, client=self.customer, name='SaaS App', quoted_price=Decimal('50000.00'))
 
     def test_log_project_expense(self):
         resp = self.client.post(

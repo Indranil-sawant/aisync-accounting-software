@@ -8,6 +8,7 @@ from invoicing.models import Invoice
 from projects.models import Project
 from quotations.models import Quotation
 from services.models import ServiceItem
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -17,6 +18,7 @@ class EndToEndRoutesAndWorkflowTests(TestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(username='qa_user', password='StrongPassword123!')
+        self.ws, _ = setup_user_workspace(self.user)
 
     def test_all_protected_routes_require_login(self):
         protected_urls = [

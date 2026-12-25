@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Security &amp; Sessions{% endblock %}
+{% block page_title %}Security &amp; Sessions{% endblock %}
+{% block content %}
+<div class="max-w-3xl space-y-6">
+  <div class="card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <h2 class="text-base font-semibold text-slate-900">Two-Factor Authentication (TOTP)</h2>
+      <p class="text-sm text-slate-500 mt-0.5">
+        Status: {% if profile.totp_enabled %}<span class="text-emerald-700 font-medium">Enabled</span>{% else %}<span class="text-slate-600">Not enabled</span>{% endif %}
+      </p>
+    </div>
+    <div class="flex items-center gap-2">
+      {% if profile.totp_enabled %}
+        <form method="post" action="{% url 'accounts:totp_disable' %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Disable 2FA</button>
+        </form>
+      {% else %}
+        <a href="{% url 'accounts:totp_setup' %}" class="btn-primary text-xs">Enable 2FA</a>
+      {% endif %}
+      <a href="{% url 'accounts:password_change' %}" class="btn-secondary text-xs">Change Password</a>
+    </div>
+  </div>
+
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100">
+      <h3 class="text-sm font-semibold text-slate-900">Active Sessions</h3>
+    </div>
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for sess in sessions %}
+      <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="min-w-0">
+          <div class="font-medium text-slate-900">
+            {{ sess.ip_address|default:"Unknown IP" }}
+            {% if sess.session_key == current_session_key %}
+              <span class="ml-2 px-2 py-0.5 text-[10px] rounded-full bg-emerald-50 text-emerald-700">Current</span>
+            {% endif %}
+          </div>
+          <p class="text-xs text-slate-500 truncate">{{ sess.user_agent|default:"Browser session" }} · Last active {{ sess.last_seen_at }}</p>
+        </div>
+        {% if sess.session_key != current_session_key %}
+        <form method="post" action="{% url 'accounts:revoke_session' sess.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Revoke</button>
+        </form>
+        {% endif %}
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-sm text-slate-500">No active tracked sessions.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

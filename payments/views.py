@@ -1,7 +1,7 @@
 import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -14,22 +14,14 @@ from core.validators import validate_image_upload
 from invoicing.models import Invoice
 from payments.forms import PaymentForm
 from payments.models import Payment
-
-
-def _authorize_payment_access(user, payment: Payment):
-    """Enforce ownership/authorization for payment screenshots."""
-    if not user.is_authenticated:
-        raise PermissionDenied()
-    if user.is_superuser:
-        return
-    if payment.uploaded_by_id is not None and payment.uploaded_by_id != user.pk:
-        raise PermissionDenied('You do not have permission to access this payment proof.')
+from workspaces.permissions import workspace_permission_required
 
 
 @login_required
+@workspace_permission_required('payments.view')
 def payment_list(request):
     method_filter = request.GET.get('method', '').strip()
-    payments = Payment.objects.select_related('invoice', 'invoice__client').all()
+    payments = Payment.objects.filter(workspace=request.workspace).select_related('invoice', 'invoice__client')
     if method_filter:
         payments = payments.filter(method=method_filter)
 
@@ -45,20 +37,22 @@ def payment_list(request):
 
 
 @login_required
+@workspace_permission_required('payments.create')
 def payment_create(request):
+    ws = request.workspace
     initial = {'payment_date': timezone.localdate(), 'idempotency_key': uuid.uuid4().hex}
     inv_id = request.GET.get('invoice')
     selected_invoice = None
     if inv_id and inv_id.isdigit():
-        selected_invoice = get_object_or_404(Invoice, pk=int(inv_id))
+        selected_invoice = get_object_or_404(Invoice, pk=int(inv_id), workspace=ws)
         initial['invoice'] = selected_invoice.pk
         initial['amount'] = selected_invoice.balance_due
 
     if request.method == 'POST':
-        form = PaymentForm(request.POST, request.FILES)
+        form = PaymentForm(request.POST, request.FILES, workspace=ws)
         idem_key = (request.POST.get('idempotency_key') or '').strip()
-        if idem_key and Payment.objects.filter(idempotency_key=idem_key).exists():
-            existing = Payment.objects.get(idempotency_key=idem_key)
+        if idem_key and Payment.objects.filter(idempotency_key=idem_key, workspace=ws).exists():
+            existing = Payment.objects.get(idempotency_key=idem_key, workspace=ws)
             messages.info(request, 'Duplicate payment submission prevented.')
             return redirect('invoicing:detail', pk=existing.invoice_id)
 
@@ -79,6 +73,7 @@ def payment_create(request):
             try:
                 with transaction.atomic():
                     pmt = form.save(commit=False)
+                    pmt.workspace = ws
                     if not pmt.idempotency_key:
                         pmt.idempotency_key = uuid.uuid4().hex
                     if uploaded_path:
@@ -91,6 +86,7 @@ def payment_create(request):
                         entity_type='Payment',
                         entity_id=pmt.pk,
                         description=f'Recorded {pmt.amount} ({pmt.get_method_display()}) for {pmt.invoice.invoice_number}.',
+                        workspace=ws,
                     )
                 messages.success(request, f'Payment of ₹{pmt.amount} recorded for {pmt.invoice.invoice_number}.')
                 return redirect('invoicing:detail', pk=pmt.invoice_id)
@@ -104,16 +100,16 @@ def payment_create(request):
                     storage_service.delete_file(uploaded_path)
                 raise
     else:
-        form = PaymentForm(initial=initial)
+        form = PaymentForm(initial=initial, workspace=ws)
 
     return render(request, 'payments/payment_form.html', {'form': form, 'selected_invoice': selected_invoice})
 
 
 @login_required
+@workspace_permission_required('payments.view')
 def payment_screenshot(request, pk):
-    """Generate a short-lived signed URL for an authorized user to view a private payment screenshot."""
-    payment = get_object_or_404(Payment, pk=pk)
-    _authorize_payment_access(request.user, payment)
+    """Generate a short-lived signed URL for an authorized workspace member to view a payment screenshot."""
+    payment = get_object_or_404(Payment, pk=pk, workspace=request.workspace)
     if not payment.screenshot_path:
         raise Http404('No screenshot attached to this payment.')
     try:
@@ -125,11 +121,11 @@ def payment_screenshot(request, pk):
 
 
 @login_required
+@workspace_permission_required('payments.manage_proofs')
 @require_POST
 def payment_screenshot_replace(request, pk):
     """Safely replace an existing payment screenshot in Supabase Storage."""
-    payment = get_object_or_404(Payment, pk=pk)
-    _authorize_payment_access(request.user, payment)
+    payment = get_object_or_404(Payment, pk=pk, workspace=request.workspace)
     file_obj = request.FILES.get('screenshot')
     if not file_obj:
         messages.error(request, 'Please select an image file to upload.')
@@ -153,6 +149,7 @@ def payment_screenshot_replace(request, pk):
             entity_type='Payment',
             entity_id=payment.pk,
             description=f'Updated payment screenshot for {payment.invoice.invoice_number}.',
+            workspace=request.workspace,
         )
         messages.success(request, 'Payment screenshot updated.')
     except (ValidationError, StorageServiceError) as exc:
@@ -165,11 +162,11 @@ def payment_screenshot_replace(request, pk):
 
 
 @login_required
+@workspace_permission_required('payments.manage_proofs')
 @require_POST
 def payment_screenshot_delete(request, pk):
     """Delete a payment screenshot from Supabase Storage and clear the DB path."""
-    payment = get_object_or_404(Payment, pk=pk)
-    _authorize_payment_access(request.user, payment)
+    payment = get_object_or_404(Payment, pk=pk, workspace=request.workspace)
     if payment.screenshot_path:
         old_path = payment.screenshot_path
         payment.screenshot_path = None
@@ -181,6 +178,7 @@ def payment_screenshot_delete(request, pk):
             entity_type='PaymentScreenshot',
             entity_id=payment.pk,
             description=f'Removed payment screenshot for {payment.invoice.invoice_number}.',
+            workspace=request.workspace,
         )
         messages.success(request, 'Payment screenshot deleted.')
     next_url = request.POST.get('next', '').strip()

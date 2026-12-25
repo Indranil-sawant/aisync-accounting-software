@@ -16,11 +16,12 @@ from projects.models import Project
 from quotations.forms import QuotationForm
 from quotations.models import Quotation, QuotationItem
 from services.models import ServiceItem
+from workspaces.permissions import workspace_permission_required
 
 
-def _quotation_builder_context(form, quotation=None, items=None):
-    profile = BusinessProfile.get_solo()
-    services = ServiceItem.objects.filter(is_active=True)
+def _quotation_builder_context(form, workspace, quotation=None, items=None):
+    profile = BusinessProfile.get_for_workspace(workspace)
+    services = ServiceItem.objects.filter(workspace=workspace, is_active=True)
     services_json = json.dumps([
         {
             'id': s.pk,
@@ -35,11 +36,11 @@ def _quotation_builder_context(form, quotation=None, items=None):
         for s in services
     ])
     clients_state_json = json.dumps({
-        str(c.pk): c.state_code for c in Client.objects.filter(is_archived=False)
+        str(c.pk): c.state_code for c in Client.objects.filter(workspace=workspace, is_archived=False)
     })
     projects_json = json.dumps([
         {'id': p.pk, 'name': p.name, 'client_id': p.client_id}
-        for p in Project.objects.all().order_by('name')
+        for p in Project.objects.filter(workspace=workspace).order_by('name')
     ])
     return {
         'form': form,
@@ -56,10 +57,11 @@ def _quotation_builder_context(form, quotation=None, items=None):
 
 
 @login_required
+@workspace_permission_required('quotations.view')
 def quotation_list(request):
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
-    quotations = Quotation.objects.select_related('client', 'project').all()
+    quotations = Quotation.objects.filter(workspace=request.workspace).select_related('client', 'project')
     if query:
         quotations = quotations.filter(
             Q(quotation_number__icontains=query)
@@ -83,50 +85,56 @@ def quotation_list(request):
 
 
 @login_required
+@workspace_permission_required('quotations.create')
 def quotation_create(request):
-    profile = BusinessProfile.get_solo()
+    ws = request.workspace
+    profile = BusinessProfile.get_for_workspace(ws)
     initial = {
         'issue_date': timezone.localdate(),
         'valid_until': timezone.localdate() + timedelta(days=30),
         'terms_and_conditions': profile.terms_and_conditions,
     }
     if request.method == 'POST':
-        form = QuotationForm(request.POST)
-        parsed_items = _extract_items_from_post(request.POST)
+        form = QuotationForm(request.POST, workspace=ws)
+        parsed_items = _extract_items_from_post(request.POST, workspace=ws)
         if not parsed_items:
             messages.error(request, 'Please add at least one line item.')
         elif form.is_valid():
             with transaction.atomic():
                 qtn = form.save(commit=False)
+                qtn.workspace = ws
                 qtn.quotation_number = InvoiceSequence.next_number(
                     InvoiceSequence.DOC_QUOTATION,
                     profile.quotation_prefix or 'QTN',
                     ref_date=qtn.issue_date,
+                    workspace=ws,
                 )
                 qtn.capture_snapshots()
                 qtn.save()
                 for item_data in parsed_items:
                     QuotationItem.objects.create(quotation=qtn, **item_data)
                 qtn.recalculate_totals(save=True)
-                ActivityLog.log(request.user, 'created', 'Quotation', qtn.pk, f'Created quotation {qtn.quotation_number}.')
+                ActivityLog.log(request.user, 'created', 'Quotation', qtn.pk, f'Created quotation {qtn.quotation_number}.', workspace=ws)
             messages.success(request, f'Quotation {qtn.quotation_number} created.')
             return redirect('quotations:detail', pk=qtn.pk)
     else:
-        form = QuotationForm(initial=initial)
+        form = QuotationForm(initial=initial, workspace=ws)
 
-    return render(request, 'quotations/quotation_builder.html', _quotation_builder_context(form))
+    return render(request, 'quotations/quotation_builder.html', _quotation_builder_context(form, workspace=ws))
 
 
 @login_required
+@workspace_permission_required('quotations.edit')
 def quotation_edit(request, pk):
-    qtn = get_object_or_404(Quotation, pk=pk)
+    ws = request.workspace
+    qtn = get_object_or_404(Quotation, pk=pk, workspace=ws)
     if qtn.status == Quotation.STATUS_CONVERTED:
         messages.warning(request, 'Converted quotations are preserved as historical records and cannot be edited.')
         return redirect('quotations:detail', pk=qtn.pk)
 
     if request.method == 'POST':
-        form = QuotationForm(request.POST, instance=qtn)
-        parsed_items = _extract_items_from_post(request.POST)
+        form = QuotationForm(request.POST, instance=qtn, workspace=ws)
+        parsed_items = _extract_items_from_post(request.POST, workspace=ws)
         if not parsed_items:
             messages.error(request, 'Please add at least one line item.')
         elif form.is_valid():
@@ -138,56 +146,62 @@ def quotation_edit(request, pk):
                 for item_data in parsed_items:
                     QuotationItem.objects.create(quotation=qtn, **item_data)
                 qtn.recalculate_totals(save=True)
-                ActivityLog.log(request.user, 'updated', 'Quotation', qtn.pk, f'Updated quotation {qtn.quotation_number}.')
+                ActivityLog.log(request.user, 'updated', 'Quotation', qtn.pk, f'Updated quotation {qtn.quotation_number}.', workspace=ws)
             messages.success(request, f'Quotation {qtn.quotation_number} updated.')
             return redirect('quotations:detail', pk=qtn.pk)
     else:
-        form = QuotationForm(instance=qtn)
+        form = QuotationForm(instance=qtn, workspace=ws)
 
     return render(
         request,
         'quotations/quotation_builder.html',
-        _quotation_builder_context(form, quotation=qtn, items=list(qtn.items.all())),
+        _quotation_builder_context(form, workspace=ws, quotation=qtn, items=list(qtn.items.all())),
     )
 
 
 @login_required
+@workspace_permission_required('quotations.view')
 def quotation_detail(request, pk):
     qtn = get_object_or_404(
         Quotation.objects.select_related('client', 'project').prefetch_related('items', 'converted_invoices'),
         pk=pk,
+        workspace=request.workspace,
     )
     return render(request, 'quotations/quotation_detail.html', {'quotation': qtn})
 
 
 @login_required
+@workspace_permission_required('quotations.edit')
 @require_POST
 def quotation_set_status(request, pk):
-    qtn = get_object_or_404(Quotation, pk=pk)
+    qtn = get_object_or_404(Quotation, pk=pk, workspace=request.workspace)
     new_status = request.POST.get('status')
     allowed = {Quotation.STATUS_SENT, Quotation.STATUS_ACCEPTED, Quotation.STATUS_REJECTED, Quotation.STATUS_EXPIRED}
     if new_status in allowed and qtn.status != Quotation.STATUS_CONVERTED:
         qtn.status = new_status
         qtn.save(update_fields=['status', 'updated_at'])
-        ActivityLog.log(request.user, 'status_changed', 'Quotation', qtn.pk, f'Quotation {qtn.quotation_number} marked as {new_status}.')
+        ActivityLog.log(request.user, 'status_changed', 'Quotation', qtn.pk, f'Quotation {qtn.quotation_number} marked as {new_status}.', workspace=request.workspace)
         messages.success(request, f'Quotation {qtn.quotation_number} marked as {qtn.get_status_display()}.')
     return redirect('quotations:detail', pk=qtn.pk)
 
 
 @login_required
+@workspace_permission_required('quotations.convert')
 @require_POST
 def quotation_convert(request, pk):
     """Convert an accepted (or sent/draft) quotation into an invoice while preserving the original quotation."""
-    qtn = get_object_or_404(Quotation.objects.prefetch_related('items'), pk=pk)
+    ws = request.workspace
+    qtn = get_object_or_404(Quotation.objects.prefetch_related('items'), pk=pk, workspace=ws)
     if qtn.status == Quotation.STATUS_CONVERTED and qtn.converted_invoices.exists():
         existing = qtn.converted_invoices.first()
         messages.info(request, f'Quotation was already converted to {existing.invoice_number}.')
         return redirect('invoicing:detail', pk=existing.pk)
 
-    profile = BusinessProfile.get_solo()
+    profile = BusinessProfile.get_for_workspace(ws)
     with transaction.atomic():
         inv = Invoice.objects.create(
-            invoice_number=InvoiceSequence.next_number(InvoiceSequence.DOC_INVOICE, profile.invoice_prefix or 'INV'),
+            workspace=ws,
+            invoice_number=InvoiceSequence.next_number(InvoiceSequence.DOC_INVOICE, profile.invoice_prefix or 'INV', workspace=ws),
             client=qtn.client,
             project=qtn.project,
             source_quotation=qtn,
@@ -232,6 +246,7 @@ def quotation_convert(request, pk):
             'Quotation',
             qtn.pk,
             f'Converted quotation {qtn.quotation_number} to invoice {inv.invoice_number}.',
+            workspace=ws,
         )
 
     messages.success(request, f'Converted {qtn.quotation_number} to draft invoice {inv.invoice_number}.')
@@ -239,15 +254,17 @@ def quotation_convert(request, pk):
 
 
 @login_required
+@workspace_permission_required('quotations.view')
 def quotation_preview(request, pk):
-    qtn = get_object_or_404(Quotation.objects.select_related('client', 'project').prefetch_related('items'), pk=pk)
+    qtn = get_object_or_404(Quotation.objects.select_related('client', 'project').prefetch_related('items'), pk=pk, workspace=request.workspace)
     return render(request, 'quotations/quotation_pdf.html', {'quotation': qtn, 'is_preview': True})
 
 
 @login_required
+@workspace_permission_required('quotations.view')
 def quotation_pdf(request, pk):
     from invoicing.pdf import render_quotation_pdf
-    qtn = get_object_or_404(Quotation.objects.select_related('client', 'project').prefetch_related('items'), pk=pk)
+    qtn = get_object_or_404(Quotation.objects.select_related('client', 'project').prefetch_related('items'), pk=pk, workspace=request.workspace)
     pdf_bytes = render_quotation_pdf(qtn, request=request)
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     disposition = 'inline' if request.GET.get('inline') == '1' else 'attachment'

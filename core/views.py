@@ -4,12 +4,14 @@ from django.shortcuts import redirect, render
 from core.forms import BusinessProfileForm
 from core.models import ActivityLog, BusinessProfile
 from core.storage import StorageServiceError, storage_service
+from workspaces.permissions import workspace_permission_required
 
 
 @login_required
+@workspace_permission_required('workspace.settings')
 def business_settings(request):
     """Create or update persistent business branding, tax, and payment settings."""
-    profile = BusinessProfile.get_solo()
+    profile = BusinessProfile.get_for_workspace(request.workspace)
     if request.method == 'POST':
         form = BusinessProfileForm(request.POST, request.FILES, instance=profile)
         if form.is_valid():
@@ -45,6 +47,7 @@ def business_settings(request):
                 entity_type='BusinessProfile',
                 entity_id=profile.pk,
                 description=f'Updated business settings for {profile.business_name}.',
+                workspace=request.workspace,
             )
             messages.success(request, 'Business settings saved successfully.')
             return redirect('core:business_settings')

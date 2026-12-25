@@ -2,12 +2,12 @@
   <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200">
     <a href="{% url 'dashboard:index' %}" class="flex items-center gap-2.5 min-w-0">
       {% if business_logo_url %}
-        <img src="{{ business_logo_url }}" alt="{{ business_profile.business_name }}" class="h-8 w-8 rounded-md object-contain border border-slate-200 bg-white">
+        <img src="{{ business_logo_url }}" alt="{% if business_profile %}{{ business_profile.business_name }}{% else %}Logo{% endif %}" class="h-8 w-8 rounded-md object-contain border border-slate-200 bg-white">
       {% else %}
         <div class="h-8 w-8 rounded-md bg-slate-900 text-white flex items-center justify-center text-sm font-semibold">AI</div>
       {% endif %}
       <span class="font-semibold text-sm text-slate-900 truncate">
-        {% if business_profile %}{{ business_profile.business_name }}{% else %}AIsync Invoices{% endif %}
+        {% if current_workspace %}{{ current_workspace.name }}{% elif business_profile %}{{ business_profile.business_name }}{% else %}AIsync Invoices{% endif %}
       </span>
     </a>
     <button id="sidebar-close-btn" type="button" class="lg:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-slate-500 hover:text-slate-900 hover:bg-slate-100" aria-label="Close navigation menu">
@@ -15,19 +15,30 @@
     </button>
   </div>
 
+  {% if user_workspaces|length > 1 %}
+  <div class="px-3 py-2.5 border-b border-slate-100">
+    <form method="post" action="{% url 'workspaces:switch' %}">
+      {% csrf_token %}
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1 px-1">Workspace</label>
+      <select name="workspace_id" onchange="this.form.submit()" class="form-select text-xs py-1.5">
+        {% for ws in user_workspaces %}
+          <option value="{{ ws.pk }}" {% if current_workspace and ws.pk == current_workspace.pk %}selected{% endif %}>{{ ws.name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+  {% endif %}
+
   <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
-    {% with url_name=request.resolver_match.url_name app_name=request.resolver_match.app_name %}
+    {% with app_name=request.resolver_match.app_name %}
     <a href="{% url 'dashboard:index' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'dashboard' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
       <span>Dashboard</span>
     </a>
 
     <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billing</div>
-    <a href="{% if 'invoicing:list' %}{% url 'dashboard:index' %}{% endif %}" class="hidden"></a>
-    {% if 'invoicing' %}
     <a href="/invoices/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'invoicing' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
       <span>Invoices</span>
     </a>
-    {% endif %}
     <a href="/quotations/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'quotations' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
       <span>Quotations</span>
     </a>
@@ -49,16 +60,41 @@
       <span>Expenses</span>
     </a>
 
-    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">System</div>
+    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Workspace &amp; Security</div>
+    {% if current_workspace and 'members.view' in workspace_perms %}
+    <a href="{% url 'ws:members' current_workspace.slug %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+      <span>Members &amp; Roles</span>
+    </a>
+    {% endif %}
+    {% if current_workspace and 'audit.view' in workspace_perms %}
+    <a href="{% url 'ws:audit_logs' current_workspace.slug %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+      <span>Audit Logs</span>
+    </a>
+    {% endif %}
+    {% if 'workspace.settings' in workspace_perms %}
     <a href="{% url 'core:business_settings' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'core' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
       <span>Business Settings</span>
     </a>
+    {% endif %}
+    <a href="{% url 'accounts:security' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+      <span>Security &amp; 2FA</span>
+    </a>
+    <a href="{% url 'workspaces:select' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
+      <span>All Workspaces</span>
+    </a>
+
+    {% if is_platform_super_master %}
+    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-rose-500">Platform Owner</div>
+    <a href="{% url 'platform:dashboard' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-rose-700 hover:bg-rose-50">
+      <span>Platform Super Master</span>
+    </a>
+    {% endif %}
     {% endwith %}
   </nav>
 
   <div class="p-3 border-t border-slate-200 text-xs text-slate-500">
     <div class="flex items-center justify-between px-2 py-1">
-      <span class="truncate font-medium text-slate-700">{{ user.get_full_name|default:user.username }}</span>
+      <span class="truncate font-medium text-slate-700">{{ user.first_name|default:user.email|default:user.username }}</span>
       <form method="post" action="{% url 'accounts:logout' %}">
         {% csrf_token %}
         <button type="submit" class="text-slate-500 hover:text-slate-900 font-medium">Sign out</button>

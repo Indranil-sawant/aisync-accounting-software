@@ -9,32 +9,39 @@ from expenses.models import ResourceExpense
 from invoicing.models import Invoice
 from payments.models import Payment
 from projects.models import Project
+from workspaces.permissions import workspace_permission_required
 
 
 @login_required
+@workspace_permission_required('reports.view')
 def index(request):
+    ws = request.workspace
     today = timezone.localdate()
-    active_invoices = Invoice.objects.exclude(
+    active_invoices = Invoice.objects.filter(workspace=ws).exclude(
         status__in=[Invoice.STATUS_DRAFT, Invoice.STATUS_CANCELLED, Invoice.STATUS_VOID]
     )
 
     total_invoiced = active_invoices.aggregate(total=Sum('grand_total'))['total'] or Decimal('0.00')
-    total_collected = Payment.objects.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    total_collected = Payment.objects.filter(workspace=ws).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
     outstanding_payments = active_invoices.aggregate(total=Sum('balance_due'))['total'] or Decimal('0.00')
 
     overdue_qs = active_invoices.filter(due_date__lt=today, balance_due__gt=Decimal('0.00'))
     overdue_count = overdue_qs.count()
     overdue_amount = overdue_qs.aggregate(total=Sum('balance_due'))['total'] or Decimal('0.00')
 
-    total_clients = Client.objects.filter(is_archived=False).count()
-    active_projects = Project.objects.filter(status__in=[Project.STATUS_PLANNED, Project.STATUS_IN_PROGRESS]).count()
-    total_expenses = ResourceExpense.objects.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
+    total_clients = Client.objects.filter(workspace=ws, is_archived=False).count()
+    active_projects = Project.objects.filter(
+        workspace=ws,
+        status__in=[Project.STATUS_PLANNED, Project.STATUS_IN_PROGRESS],
+    ).count()
+    total_expenses = ResourceExpense.objects.filter(workspace=ws).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
 
-    recent_invoices = Invoice.objects.select_related('client').all()[:5]
-    recent_payments = Payment.objects.select_related('invoice', 'invoice__client').all()[:5]
+    recent_invoices = Invoice.objects.filter(workspace=ws).select_related('client')[:5]
+    recent_payments = Payment.objects.filter(workspace=ws).select_related('invoice', 'invoice__client')[:5]
 
     monthly_revenue = (
-        Payment.objects.annotate(month=TruncMonth('payment_date'))
+        Payment.objects.filter(workspace=ws)
+        .annotate(month=TruncMonth('payment_date'))
         .values('month')
         .annotate(total=Sum('amount'))
         .order_by('-month')[:6]

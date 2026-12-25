@@ -25,7 +25,14 @@ class Quotation(TimeStampedModel):
         (STATUS_CONVERTED, 'Converted to Invoice'),
     ]
 
-    quotation_number = models.CharField(max_length=40, unique=True, db_index=True)
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='quotations',
+    )
+    quotation_number = models.CharField(max_length=40, db_index=True)
     client = models.ForeignKey('clients.Client', on_delete=models.PROTECT, related_name='quotations')
     project = models.ForeignKey('projects.Project', on_delete=models.SET_NULL, null=True, blank=True, related_name='quotations')
 
@@ -61,12 +68,15 @@ class Quotation(TimeStampedModel):
 
     class Meta:
         ordering = ['-issue_date', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['workspace', 'quotation_number'], name='unique_quotation_number_per_workspace'),
+        ]
 
     def __str__(self):
         return f'{self.quotation_number} - {self.client.display_name}'
 
     def capture_snapshots(self):
-        profile = BusinessProfile.get_solo()
+        profile = BusinessProfile.get_for_workspace(self.workspace)
         self.business_snapshot = {
             'business_name': profile.business_name,
             'tagline': profile.tagline,

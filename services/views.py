@@ -6,6 +6,7 @@ from django.views.decorators.http import require_POST
 from core.models import ActivityLog
 from services.forms import ServiceItemForm
 from services.models import ServiceItem
+from workspaces.permissions import workspace_permission_required
 
 DEFAULT_SERVICES = [
     ('Website Development', 'website_dev', 'Custom responsive website design and development.', 'fixed', Decimal('25000.00'), 'Project'),
@@ -21,18 +22,22 @@ DEFAULT_SERVICES = [
 
 
 @login_required
+@workspace_permission_required('services.view')
 def service_list(request):
-    services = ServiceItem.objects.all()
+    services = ServiceItem.objects.filter(workspace=request.workspace)
     return render(request, 'services/service_list.html', {'services': services})
 
 
 @login_required
+@workspace_permission_required('services.manage')
 def service_create(request):
     if request.method == 'POST':
         form = ServiceItemForm(request.POST)
         if form.is_valid():
-            service = form.save()
-            ActivityLog.log(request.user, 'created', 'ServiceItem', service.pk, f'Created service "{service.name}".')
+            service = form.save(commit=False)
+            service.workspace = request.workspace
+            service.save()
+            ActivityLog.log(request.user, 'created', 'ServiceItem', service.pk, f'Created service "{service.name}".', workspace=request.workspace)
             messages.success(request, f'Service "{service.name}" created.')
             return redirect('services:list')
     else:
@@ -41,13 +46,14 @@ def service_create(request):
 
 
 @login_required
+@workspace_permission_required('services.manage')
 def service_edit(request, pk):
-    service = get_object_or_404(ServiceItem, pk=pk)
+    service = get_object_or_404(ServiceItem, pk=pk, workspace=request.workspace)
     if request.method == 'POST':
         form = ServiceItemForm(request.POST, instance=service)
         if form.is_valid():
             service = form.save()
-            ActivityLog.log(request.user, 'updated', 'ServiceItem', service.pk, f'Updated service "{service.name}".')
+            ActivityLog.log(request.user, 'updated', 'ServiceItem', service.pk, f'Updated service "{service.name}".', workspace=request.workspace)
             messages.success(request, f'Service "{service.name}" updated.')
             return redirect('services:list')
     else:
@@ -56,11 +62,13 @@ def service_edit(request, pk):
 
 
 @login_required
+@workspace_permission_required('services.manage')
 @require_POST
 def seed_services(request):
     created_count = 0
     for name, cat, desc, pricing, price, unit in DEFAULT_SERVICES:
         _, created = ServiceItem.objects.get_or_create(
+            workspace=request.workspace,
             name=name,
             defaults={
                 'category': cat,
@@ -74,5 +82,5 @@ def seed_services(request):
         )
         if created:
             created_count += 1
-    messages.success(request, f'Added {created_count} default services to your catalogue.')
+    messages.success(request, f'Added {created_count} default services to your workspace catalogue.')
     return redirect('services:list')

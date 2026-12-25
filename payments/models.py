@@ -23,6 +23,13 @@ class Payment(TimeStampedModel):
         (METHOD_OTHER, 'Other'),
     ]
 
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='payments',
+    )
     invoice = models.ForeignKey('invoicing.Invoice', on_delete=models.PROTECT, related_name='payments')
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     payment_date = models.DateField(default=timezone.localdate, db_index=True)
@@ -64,6 +71,8 @@ class Payment(TimeStampedModel):
 
     def save(self, *args, **kwargs):
         with transaction.atomic():
+            if self.workspace_id is None and self.invoice_id:
+                self.workspace_id = self.invoice.workspace_id
             self.full_clean()
             super().save(*args, **kwargs)
             self.invoice.sync_payment_status(save=True)

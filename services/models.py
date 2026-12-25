@@ -26,6 +26,13 @@ class ServiceItem(TimeStampedModel):
         (PRICING_HOURLY, 'Hourly Rate'),
     ]
 
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='services',
+    )
     name = models.CharField(max_length=150, db_index=True)
     category = models.CharField(max_length=30, choices=CATEGORY_CHOICES, default='website_dev')
     description = models.TextField(blank=True)

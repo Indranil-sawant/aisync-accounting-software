@@ -5,8 +5,15 @@ from core.models import TimeStampedModel, gstin_validator, pan_validator
 
 
 class Client(TimeStampedModel):
-    """Reusable customer/client record."""
+    """Reusable customer/client record scoped to a workspace."""
 
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='clients',
+    )
     name = models.CharField(max_length=150, db_index=True)
     company_name = models.CharField(max_length=150, blank=True, db_index=True)
     email = models.EmailField(blank=True)

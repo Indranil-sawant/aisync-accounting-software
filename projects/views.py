@@ -5,13 +5,15 @@ from django.shortcuts import get_object_or_404, redirect, render
 from core.models import ActivityLog
 from projects.forms import ProjectForm
 from projects.models import Project
+from workspaces.permissions import workspace_permission_required
 
 
 @login_required
+@workspace_permission_required('projects.view')
 def project_list(request):
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
-    projects = Project.objects.select_related('client').all()
+    projects = Project.objects.filter(workspace=request.workspace).select_related('client')
     if query:
         projects = projects.filter(
             Q(name__icontains=query) | Q(client__name__icontains=query) | Q(client__company_name__icontains=query)
@@ -32,6 +34,7 @@ def project_list(request):
 
 
 @login_required
+@workspace_permission_required('projects.manage')
 def project_create(request):
     initial = {}
     client_id = request.GET.get('client')
@@ -39,29 +42,33 @@ def project_create(request):
         initial['client'] = client_id
 
     if request.method == 'POST':
-        form = ProjectForm(request.POST)
+        form = ProjectForm(request.POST, workspace=request.workspace)
         if form.is_valid():
-            project = form.save()
+            project = form.save(commit=False)
+            project.workspace = request.workspace
+            project.save()
             ActivityLog.log(
                 request.user,
                 action='created',
                 entity_type='Project',
                 entity_id=project.pk,
                 description=f'Created project "{project.name}" for {project.client.display_name}.',
+                workspace=request.workspace,
             )
             messages.success(request, f'Project "{project.name}" created.')
             return redirect('projects:detail', pk=project.pk)
     else:
-        form = ProjectForm(initial=initial)
+        form = ProjectForm(initial=initial, workspace=request.workspace)
 
     return render(request, 'projects/project_form.html', {'form': form, 'is_edit': False})
 
 
 @login_required
+@workspace_permission_required('projects.manage')
 def project_edit(request, pk):
-    project = get_object_or_404(Project, pk=pk)
+    project = get_object_or_404(Project, pk=pk, workspace=request.workspace)
     if request.method == 'POST':
-        form = ProjectForm(request.POST, instance=project)
+        form = ProjectForm(request.POST, instance=project, workspace=request.workspace)
         if form.is_valid():
             project = form.save()
             ActivityLog.log(
@@ -70,20 +77,22 @@ def project_edit(request, pk):
                 entity_type='Project',
                 entity_id=project.pk,
                 description=f'Updated project "{project.name}".',
+                workspace=request.workspace,
             )
             messages.success(request, f'Project "{project.name}" updated.')
             return redirect('projects:detail', pk=project.pk)
     else:
-        form = ProjectForm(instance=project)
+        form = ProjectForm(instance=project, workspace=request.workspace)
 
     return render(request, 'projects/project_form.html', {'form': form, 'project': project, 'is_edit': True})
 
 
 @login_required
+@workspace_permission_required('projects.view')
 def project_detail(request, pk):
-    project = get_object_or_404(Project.objects.select_related('client'), pk=pk)
-    invoices = project.invoices.all() if hasattr(project, 'invoices') else []
-    expenses = project.expenses.all() if hasattr(project, 'expenses') else []
+    project = get_object_or_404(Project.objects.select_related('client'), pk=pk, workspace=request.workspace)
+    invoices = project.invoices.filter(workspace=request.workspace) if hasattr(project, 'invoices') else []
+    expenses = project.expenses.filter(workspace=request.workspace) if hasattr(project, 'expenses') else []
     return render(
         request,
         'projects/project_detail.html',

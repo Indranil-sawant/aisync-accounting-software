@@ -23,22 +23,30 @@ class InvoiceSequence(models.Model):
     DOC_INVOICE = 'INV'
     DOC_QUOTATION = 'QTN'
 
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='sequences',
+    )
     doc_type = models.CharField(max_length=10, default=DOC_INVOICE)
     prefix = models.CharField(max_length=15)
     financial_year = models.CharField(max_length=10)
     last_number = models.PositiveIntegerField(default=0)
 
     class Meta:
-        unique_together = ('doc_type', 'prefix', 'financial_year')
+        unique_together = ('workspace', 'doc_type', 'prefix', 'financial_year')
 
     def __str__(self):
         return f'{self.prefix}/{self.financial_year}/{self.last_number:04d}'
 
     @classmethod
-    def next_number(cls, doc_type: str, prefix: str, ref_date=None) -> str:
+    def next_number(cls, doc_type: str, prefix: str, ref_date=None, workspace=None) -> str:
         fy = get_current_financial_year(ref_date)
         with transaction.atomic():
             seq, _ = cls.objects.select_for_update().get_or_create(
+                workspace=workspace,
                 doc_type=doc_type,
                 prefix=prefix,
                 financial_year=fy,
@@ -93,7 +101,14 @@ class Invoice(TimeStampedModel):
         (DISCOUNT_PERCENT, 'Percentage (%)'),
     ]
 
-    invoice_number = models.CharField(max_length=40, unique=True, db_index=True)
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='invoices',
+    )
+    invoice_number = models.CharField(max_length=40, db_index=True)
     client = models.ForeignKey('clients.Client', on_delete=models.PROTECT, related_name='invoices')
     project = models.ForeignKey('projects.Project', on_delete=models.SET_NULL, null=True, blank=True, related_name='invoices')
     source_quotation = models.ForeignKey(
@@ -137,7 +152,11 @@ class Invoice(TimeStampedModel):
 
     class Meta:
         ordering = ['-issue_date', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['workspace', 'invoice_number'], name='unique_invoice_number_per_workspace'),
+        ]
         indexes = [
+            models.Index(fields=['workspace', 'status']),
             models.Index(fields=['status', 'due_date']),
             models.Index(fields=['client', '-issue_date']),
         ]
@@ -146,7 +165,7 @@ class Invoice(TimeStampedModel):
         return f'{self.invoice_number} - {self.client.display_name}'
 
     def capture_snapshots(self):
-        profile = BusinessProfile.get_solo()
+        profile = BusinessProfile.get_for_workspace(self.workspace)
         self.business_snapshot = {
             'business_name': profile.business_name,
             'tagline': profile.tagline,

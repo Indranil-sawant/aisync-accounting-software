@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Platform Super Master{% endblock %}
+{% block page_title %}Platform Administration{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div>
+    <h2 class="text-xl font-semibold text-slate-900">Platform Super Master Dashboard</h2>
+    <p class="text-sm text-slate-500 mt-0.5">Monitor workspaces, subscription plans, and platform audit logs.</p>
+  </div>
+
+  <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Total Workspaces</p>
+      <p class="text-2xl font-semibold tabular-nums mt-1">{{ stats.total_workspaces }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Active Workspaces</p>
+      <p class="text-2xl font-semibold text-emerald-700 tabular-nums mt-1">{{ stats.active_workspaces }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Suspended / Pending</p>
+      <p class="text-2xl font-semibold text-amber-700 tabular-nums mt-1">{{ stats.suspended_workspaces }} / {{ stats.pending_workspaces }}</p>
+    </div>
+    <div class="card p-4">
+      <p class="text-xs text-slate-500">Active Users / Memberships</p>
+      <p class="text-2xl font-semibold tabular-nums mt-1">{{ stats.total_users }} / {{ stats.total_memberships }}</p>
+    </div>
+  </div>
+
+  {% if pending_workspaces %}
+  <div class="card overflow-hidden border-amber-200">
+    <div class="px-5 py-3.5 border-b border-amber-100 bg-amber-50/70 flex items-center justify-between">
+      <h3 class="text-sm font-semibold text-amber-900">Pending Approvals ({{ pending_workspaces|length }})</h3>
+      <span class="text-xs text-amber-700">Verify and allow login for new workspace requests</span>
+    </div>
+    <div class="divide-y divide-slate-100 bg-white">
+      {% for pws in pending_workspaces %}
+      <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div class="font-medium text-slate-900">{{ pws.name }}</div>
+          <div class="text-xs text-slate-500">
+            Owner: {{ pws.created_by.first_name|default:pws.contact_email }} ({{ pws.contact_email }}) · Requested {{ pws.created_at|date:"Y-m-d H:i" }}
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <form method="post" action="{% url 'platform:workspace_approve' pws.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn-primary text-xs bg-emerald-600 hover:bg-emerald-700">Approve &amp; Allow Login</button>
+          </form>
+          <a href="{% url 'platform:workspace_detail' pws.pk %}" class="btn-secondary text-xs">Details</a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <form method="get" class="flex flex-wrap gap-2">
+    <input type="text" name="q" value="{{ query }}" placeholder="Search workspace name, slug, email..." class="form-input max-w-xs">
+    <select name="status" class="form-select max-w-[180px]">
+      <option value="">All Statuses</option>
+      {% for val, label in status_choices %}
+        <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn-secondary">Filter</button>
+  </form>
+
+  <div class="card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Workspace</th>
+            <th class="px-4 py-3 text-left">Plan</th>
+            <th class="px-4 py-3 text-left">Status</th>
+            <th class="px-4 py-3 text-left">Created</th>
+            <th class="px-4 py-3 text-right">Manage</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for ws in workspaces %}
+          <tr>
+            <td class="px-4 py-3">
+              <div class="font-medium text-slate-900">{{ ws.name }}</div>
+              <div class="text-xs text-slate-500">{{ ws.slug }} · {{ ws.contact_email }}</div>
+            </td>
+            <td class="px-4 py-3 text-xs">{{ ws.get_plan_display }}</td>
+            <td class="px-4 py-3 text-xs">{{ ws.get_status_display }}</td>
+            <td class="px-4 py-3 text-xs text-slate-500">{{ ws.created_at|date:"Y-m-d" }}</td>
+            <td class="px-4 py-3 text-right">
+              <a href="{% url 'platform:workspace_detail' ws.pk %}" class="text-xs font-medium text-blue-600 hover:underline">Manage</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

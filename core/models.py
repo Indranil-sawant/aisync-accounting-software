@@ -28,8 +28,15 @@ pan_validator = RegexValidator(
 
 
 class BusinessProfile(TimeStampedModel):
-    """Singleton-style business branding, tax, and payment configuration."""
+    """Per-workspace business branding, tax, and payment configuration."""
 
+    workspace = models.OneToOneField(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='business_profile',
+    )
     business_name = models.CharField(max_length=150, default='AIsync Software Solutions')
     tagline = models.CharField(max_length=200, blank=True)
     owner_name = models.CharField(max_length=120, blank=True)
@@ -97,16 +104,33 @@ class BusinessProfile(TimeStampedModel):
         return '\n'.join(p for p in parts if p)
 
     @classmethod
+    def get_for_workspace(cls, workspace):
+        if workspace is None:
+            return cls.get_solo()
+        profile, _ = cls.objects.get_or_create(
+            workspace=workspace,
+            defaults={'business_name': workspace.name, 'email': workspace.contact_email},
+        )
+        return profile
+
+    @classmethod
     def get_solo(cls):
-        profile = cls.objects.first()
+        profile = cls.objects.filter(workspace__isnull=True).first() or cls.objects.first()
         if profile is None:
             profile = cls.objects.create(business_name='AIsync Software Solutions')
         return profile
 
 
 class ActivityLog(models.Model):
-    """Audit trail for key business actions."""
+    """Audit trail for key business, workspace, and platform actions."""
 
+    workspace = models.ForeignKey(
+        'workspaces.Workspace',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='activity_logs',
+    )
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -123,6 +147,7 @@ class ActivityLog(models.Model):
     class Meta:
         ordering = ['-created_at']
         indexes = [
+            models.Index(fields=['workspace', '-created_at']),
             models.Index(fields=['entity_type', 'entity_id']),
             models.Index(fields=['-created_at']),
         ]
@@ -131,9 +156,10 @@ class ActivityLog(models.Model):
         return f'{self.action} {self.entity_type} #{self.entity_id}'
 
     @classmethod
-    def log(cls, user, action, entity_type, entity_id, description):
+    def log(cls, user, action, entity_type, entity_id, description, workspace=None):
         return cls.objects.create(
-            user=user if (user and user.is_authenticated) else None,
+            workspace=workspace,
+            user=user if (user and getattr(user, 'is_authenticated', False)) else None,
             action=action,
             entity_type=entity_type,
             entity_id=str(entity_id) if entity_id is not None else '',

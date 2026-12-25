@@ -1,5 +1,6 @@
 """
 Root URL configuration for aisync_invoices.
+Supports both explicit /w/<workspace_slug>/... routes and backward-compatible root routes.
 """
 from django.conf import settings
 from django.conf.urls.static import static
@@ -10,6 +11,9 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('dashboard.urls')),
     path('accounts/', include('accounts.urls')),
+    path('workspaces/', include('workspaces.urls')),
+    path('platform/', include('workspaces.platform_urls')),
+    path('w/<slug:workspace_slug>/', include(('workspaces.workspace_scoped_urls', 'ws'), namespace='ws')),
     path('clients/', include('clients.urls')),
     path('projects/', include('projects.urls')),
     path('services/', include('services.urls')),

@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Invalid Invitation{% endblock %}
+{% block auth_content %}
+<div class="min-h-screen flex items-center justify-center px-4 bg-slate-50">
+  <div class="card p-7 max-w-md w-full text-center space-y-4">
+    <h1 class="text-xl font-semibold text-slate-900">Invitation Invalid or Expired</h1>
+    <p class="text-sm text-slate-600">This invitation has expired, been revoked, or was already accepted.</p>
+    <a href="{% url 'accounts:login' %}" class="btn-primary inline-flex">Go to Sign In</a>
+  </div>
+</div>
+{% endblock %}

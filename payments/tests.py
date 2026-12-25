@@ -10,6 +10,7 @@ from clients.models import Client
 from core.storage import StorageServiceError, SupabaseStorageService
 from invoicing.models import Invoice, InvoiceItem
 from payments.models import Payment
+from workspaces.testing import setup_user_workspace
 
 User = get_user_model()
 
@@ -23,9 +24,11 @@ def _make_test_png(name='proof.png'):
 class PaymentTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(username='dev', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.user)
         self.client.login(username='dev', password='Password123!')
-        self.customer = Client.objects.create(name='Karan Patel')
+        self.customer = Client.objects.create(workspace=self.ws, name='Karan Patel')
         self.invoice = Invoice.objects.create(
+            workspace=self.ws,
             invoice_number='INV-2026-27-0001',
             client=self.customer,
             status=Invoice.STATUS_SENT,
@@ -92,10 +95,12 @@ class PaymentTests(TestCase):
 class PaymentScreenshotStorageTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user(username='owner', password='Password123!')
+        self.ws, _ = setup_user_workspace(self.owner)
         self.other_user = User.objects.create_user(username='other', password='Password123!')
         self.client.login(username='owner', password='Password123!')
-        self.customer = Client.objects.create(name='Sonia Rao')
+        self.customer = Client.objects.create(workspace=self.ws, name='Sonia Rao')
         self.invoice = Invoice.objects.create(
+            workspace=self.ws,
             invoice_number='INV-2026-27-0002',
             client=self.customer,
             status=Invoice.STATUS_SENT,
@@ -192,10 +197,11 @@ class PaymentScreenshotStorageTests(TestCase):
         self.assertEqual(ok_resp.url, 'https://example.supabase.co/signed/token')
         mock_signed.assert_called_once()
 
-        # Other non-superuser gets 403
+        # Other user in a different workspace gets 404 (strict cross-tenant isolation)
+        setup_user_workspace(self.other_user, 'Other Workspace')
         self.client.login(username='other', password='Password123!')
         denied_resp = self.client.get(reverse('payments:screenshot', args=[pmt.pk]))
-        self.assertEqual(denied_resp.status_code, 403)
+        self.assertEqual(denied_resp.status_code, 404)
 
     @patch('payments.views.storage_service.delete_file')
     @patch('payments.views.storage_service.replace_image')
