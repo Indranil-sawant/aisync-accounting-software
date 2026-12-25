@@ -42,8 +42,14 @@
             <td class="px-4 py-3 text-slate-600">{{ svc.get_pricing_model_display }} ({{ svc.default_unit }})</td>
             <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ svc.default_price|inr:currency_symbol }}</td>
             <td class="px-4 py-3 text-right tabular-nums text-slate-600">{{ svc.default_gst_rate }}%</td>
-            <td class="px-4 py-3 text-right">
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
               <a href="{% url 'services:edit' svc.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">Edit</a>
+              {% if 'services.manage' in workspace_perms %}
+                <form method="post" action="{% url 'services:delete' svc.pk %}" class="inline" onsubmit="return confirm('Delete service {{ svc.name }}?');">
+                  {% csrf_token %}
+                  <button type="submit" class="text-xs font-medium text-rose-600 hover:text-rose-800">Delete</button>
+                </form>
+              {% endif %}
             </td>
           </tr>
           {% empty %}

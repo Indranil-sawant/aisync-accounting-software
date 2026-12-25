@@ -1,66 +1,76 @@
-from decimal import Decimal
 from django.contrib.auth.decorators import login_required
-from django.db.models import Sum
-from django.db.models.functions import TruncMonth
 from django.shortcuts import render
-from django.utils import timezone
-from clients.models import Client
+from core.models import ActivityLog
+from dashboard.reporting import (
+    DATE_PRESETS,
+    get_attention_items,
+    get_monthly_trend,
+    get_project_breakdown,
+    get_workspace_financial_summary,
+    resolve_date_range,
+)
 from expenses.models import ResourceExpense
 from invoicing.models import Invoice
 from payments.models import Payment
 from projects.models import Project
-from workspaces.permissions import workspace_permission_required
+from workspaces.permissions import has_workspace_permission, workspace_permission_required
 
 
 @login_required
 @workspace_permission_required('reports.view')
 def index(request):
     ws = request.workspace
-    today = timezone.localdate()
-    active_invoices = Invoice.objects.filter(workspace=ws).exclude(
-        status__in=[Invoice.STATUS_DRAFT, Invoice.STATUS_CANCELLED, Invoice.STATUS_VOID]
-    )
+    preset = request.GET.get('period', 'this_month').strip()
+    start_str = request.GET.get('start', '').strip()
+    end_str = request.GET.get('end', '').strip()
+    dr = resolve_date_range(preset=preset, start_str=start_str, end_str=end_str)
 
-    total_invoiced = active_invoices.aggregate(total=Sum('grand_total'))['total'] or Decimal('0.00')
-    total_collected = Payment.objects.filter(workspace=ws).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
-    outstanding_payments = active_invoices.aggregate(total=Sum('balance_due'))['total'] or Decimal('0.00')
+    search = request.GET.get('p_q', '').strip()
+    status_filter = request.GET.get('p_status', '').strip()
+    sort_by = request.GET.get('p_sort', 'invoiced').strip()
 
-    overdue_qs = active_invoices.filter(due_date__lt=today, balance_due__gt=Decimal('0.00'))
-    overdue_count = overdue_qs.count()
-    overdue_amount = overdue_qs.aggregate(total=Sum('balance_due'))['total'] or Decimal('0.00')
+    summary = get_workspace_financial_summary(ws, dr)
+    project_rows = get_project_breakdown(ws, dr, search=search, status_filter=status_filter, sort_by=sort_by)
+    monthly_trend = get_monthly_trend(ws, months=6)
+    attention_items = get_attention_items(ws)
 
-    total_clients = Client.objects.filter(workspace=ws, is_archived=False).count()
-    active_projects = Project.objects.filter(
-        workspace=ws,
-        status__in=[Project.STATUS_PLANNED, Project.STATUS_IN_PROGRESS],
-    ).count()
-    total_expenses = ResourceExpense.objects.filter(workspace=ws).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
-
-    recent_invoices = Invoice.objects.filter(workspace=ws).select_related('client')[:5]
-    recent_payments = Payment.objects.filter(workspace=ws).select_related('invoice', 'invoice__client')[:5]
-
-    monthly_revenue = (
-        Payment.objects.filter(workspace=ws)
-        .annotate(month=TruncMonth('payment_date'))
-        .values('month')
-        .annotate(total=Sum('amount'))
-        .order_by('-month')[:6]
+    recent_invoices = Invoice.objects.filter(workspace=ws).select_related('client', 'project')[:8]
+    recent_payments = Payment.objects.filter(workspace=ws).select_related('invoice', 'invoice__client', 'invoice__project')[:8]
+    recent_expenses = ResourceExpense.objects.filter(workspace=ws).select_related('project', 'project__client')[:8]
+    recent_projects = Project.objects.filter(workspace=ws).select_related('client')[:8]
+    audit_logs = (
+        ActivityLog.objects.filter(workspace=ws).select_related('user')[:10]
+        if has_workspace_permission(request, 'audit.view')
+        else []
     )
 
     return render(
         request,
         'dashboard/index.html',
         {
-            'total_invoiced': total_invoiced,
-            'total_collected': total_collected,
-            'outstanding_payments': outstanding_payments,
-            'overdue_count': overdue_count,
-            'overdue_amount': overdue_amount,
-            'total_clients': total_clients,
-            'active_projects': active_projects,
-            'total_expenses': total_expenses,
+            'dr': dr,
+            'date_presets': DATE_PRESETS,
+            'summary': summary,
+            'project_rows': project_rows,
+            'monthly_trend': monthly_trend,
+            'attention_items': attention_items,
+            'p_search': search,
+            'p_status': status_filter,
+            'p_sort': sort_by,
+            'project_status_choices': Project.STATUS_CHOICES,
             'recent_invoices': recent_invoices,
             'recent_payments': recent_payments,
-            'monthly_revenue': list(reversed(list(monthly_revenue))),
+            'recent_expenses': recent_expenses,
+            'recent_projects': recent_projects,
+            'audit_logs': audit_logs,
+            # Backward-compatible keys for any template/test references
+            'total_invoiced': summary['total_invoiced'],
+            'total_collected': summary['total_collected'],
+            'outstanding_payments': summary['outstanding_receivables'],
+            'overdue_count': summary['overdue_count'],
+            'overdue_amount': summary['overdue_receivables'],
+            'total_clients': summary['active_clients'],
+            'active_projects': summary['active_projects'],
+            'total_expenses': summary['total_expenses'],
         },
     )

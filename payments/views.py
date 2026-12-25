@@ -164,6 +164,35 @@ def payment_screenshot_replace(request, pk):
 @login_required
 @workspace_permission_required('payments.manage_proofs')
 @require_POST
+def payment_delete(request, pk):
+    """Delete a payment, remove any private screenshot, and recalculate invoice balance/status."""
+    payment = get_object_or_404(Payment, pk=pk, workspace=request.workspace)
+    invoice = payment.invoice
+    old_path = payment.screenshot_path
+    amount = payment.amount
+    with transaction.atomic():
+        payment.delete()
+        invoice.sync_payment_status(save=True)
+        ActivityLog.log(
+            request.user,
+            action='deleted',
+            entity_type='Payment',
+            entity_id=pk,
+            description=f'Deleted payment of ₹{amount} from {invoice.invoice_number}.',
+            workspace=request.workspace,
+        )
+    if old_path:
+        storage_service.delete_file(old_path)
+    messages.success(request, f'Payment of ₹{amount} deleted and invoice balance updated.')
+    next_url = request.POST.get('next', '').strip()
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        return redirect(next_url)
+    return redirect('invoicing:detail', pk=invoice.pk)
+
+
+@login_required
+@workspace_permission_required('payments.manage_proofs')
+@require_POST
 def payment_screenshot_delete(request, pk):
     """Delete a payment screenshot from Supabase Storage and clear the DB path."""
     payment = get_object_or_404(Payment, pk=pk, workspace=request.workspace)
@@ -185,3 +214,32 @@ def payment_screenshot_delete(request, pk):
     if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
         return redirect(next_url)
     return redirect('invoicing:detail', pk=payment.invoice_id)
+
+
+@login_required
+@workspace_permission_required('payments.manage_proofs')
+@require_POST
+def payment_delete(request, pk):
+    """Delete a payment, remove any private screenshot, and recalculate invoice balance/status."""
+    payment = get_object_or_404(Payment, pk=pk, workspace=request.workspace)
+    invoice = payment.invoice
+    old_path = payment.screenshot_path
+    amount = payment.amount
+    with transaction.atomic():
+        payment.delete()
+        invoice.sync_payment_status(save=True)
+        ActivityLog.log(
+            request.user,
+            action='deleted',
+            entity_type='Payment',
+            entity_id=pk,
+            description=f'Deleted payment of ₹{amount} from {invoice.invoice_number}.',
+            workspace=request.workspace,
+        )
+    if old_path:
+        storage_service.delete_file(old_path)
+    messages.success(request, f'Payment of ₹{amount} deleted and invoice balance updated.')
+    next_url = request.POST.get('next', '').strip()
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        return redirect(next_url)
+    return redirect('invoicing:detail', pk=invoice.pk)

@@ -17,9 +17,14 @@ from workspaces.permissions import workspace_permission_required
 def expense_list(request):
     ws = request.workspace
     category_filter = request.GET.get('category', '').strip()
+    project_filter = request.GET.get('project', '').strip()
     expenses = ResourceExpense.objects.filter(workspace=ws).select_related('project', 'project__client')
     if category_filter:
         expenses = expenses.filter(category=category_filter)
+    if project_filter == 'unassigned':
+        expenses = expenses.filter(project__isnull=True)
+    elif project_filter.isdigit():
+        expenses = expenses.filter(project_id=int(project_filter))
 
     total_expenses = expenses.aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
     billable_total = expenses.filter(is_billable=True).aggregate(total=Sum('amount'))['total'] or Decimal('0.00')
@@ -32,6 +37,8 @@ def expense_list(request):
         {
             'expenses': expenses,
             'category_filter': category_filter,
+            'project_filter': project_filter,
+            'projects': Project.objects.filter(workspace=ws).order_by('name'),
             'category_choices': ResourceExpense.CATEGORY_CHOICES,
             'total_expenses': total_expenses,
             'billable_total': billable_total,
@@ -39,6 +46,30 @@ def expense_list(request):
             'projects_profitability': projects_profitability,
         },
     )
+
+
+@login_required
+@workspace_permission_required('expenses.manage')
+@require_POST
+def expense_assign_project(request, pk):
+    ws = request.workspace
+    exp = get_object_or_404(ResourceExpense, pk=pk, workspace=ws)
+    proj_id = request.POST.get('project_id', '').strip()
+    if proj_id:
+        exp.project = get_object_or_404(Project, pk=proj_id, workspace=ws)
+    else:
+        exp.project = None
+    exp.save(update_fields=['project', 'updated_at'])
+    ActivityLog.log(
+        request.user,
+        'assigned_project',
+        'ResourceExpense',
+        exp.pk,
+        f'Assigned expense "{exp.title}" to project {exp.project.name if exp.project else "Unassigned"}.',
+        workspace=ws,
+    )
+    messages.success(request, f'Updated project for "{exp.title}".')
+    return redirect(request.META.get('HTTP_REFERER') or 'expenses:list')
 
 
 @login_required

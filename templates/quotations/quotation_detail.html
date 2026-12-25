@@ -35,6 +35,12 @@
       {% endif %}
       <a href="{% url 'quotations:preview' quotation.pk %}" target="_blank" class="btn-secondary text-xs">Preview / Print</a>
       <a href="{% url 'quotations:pdf' quotation.pk %}" class="btn-secondary text-xs">Download PDF</a>
+      {% if quotation.status != 'converted' and 'quotations.edit' in workspace_perms %}
+        <form method="post" action="{% url 'quotations:delete' quotation.pk %}" onsubmit="return confirm('Delete quotation {{ quotation.quotation_number }}?');">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Delete</button>
+        </form>
+      {% endif %}
     </div>
   </div>
 

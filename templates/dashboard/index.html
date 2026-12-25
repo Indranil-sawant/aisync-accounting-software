@@ -1,148 +1,497 @@
 {% extends "base.html" %}
 {% load currency_tags %}
-{% block title %}Dashboard{% endblock %}
-{% block page_title %}Dashboard{% endblock %}
+{% block title %}Business Dashboard{% endblock %}
+{% block page_title %}Business Dashboard{% endblock %}
 {% block content %}
 <div class="space-y-6">
-  <!-- Header & Quick Actions -->
-  <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-    <div>
-      <h2 class="text-xl font-semibold text-slate-900">Business Overview</h2>
-      <p class="text-sm text-slate-500 mt-0.5">Real-time invoicing, collections, outstanding balances, and project health.</p>
+
+  <!-- Section 1: Header, Scope & Quick Actions -->
+  <div class="flex flex-col xl:flex-row xl:items-start xl:justify-between gap-4">
+    <div class="space-y-1.5">
+      <h2 class="page-heading font-semibold text-slate-900">Business Overview</h2>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+        <span>Workspace: <strong class="text-slate-900">{{ current_workspace.name }}</strong></span>
+        <span class="text-slate-300">·</span>
+        <span>Scope: <strong class="text-slate-900">All projects (incl. Unassigned)</strong></span>
+        <span class="text-slate-300">·</span>
+        <span>Period: <strong class="text-slate-900">{{ dr.label }}</strong></span>
+        {% if dr.start_date and dr.end_date %}
+          <span class="text-slate-300">·</span>
+          <span>Range: <strong class="text-slate-900 tabular-nums">{{ dr.start_date|date:"j M Y" }} – {{ dr.end_date|date:"j M Y" }}</strong></span>
+        {% endif %}
+      </div>
     </div>
+
     <div class="flex flex-wrap items-center gap-2">
-      <a href="{% url 'invoicing:create' %}" class="btn-primary text-xs">+ Create Invoice</a>
-      <a href="{% url 'quotations:create' %}" class="btn-secondary text-xs">+ Create Quotation</a>
-      <a href="{% url 'clients:create' %}" class="btn-secondary text-xs">+ Add Client</a>
-      <a href="{% url 'projects:create' %}" class="btn-secondary text-xs">+ Add Project</a>
-      <a href="{% url 'payments:create' %}" class="btn-secondary text-xs">Record Payment</a>
+      {% if 'invoices.create' in workspace_perms %}
+        <a href="{% url 'invoicing:create' %}" class="btn-primary text-xs">+ Create Invoice</a>
+      {% endif %}
+      {% if 'quotations.create' in workspace_perms %}
+        <a href="{% url 'quotations:create' %}" class="btn-secondary text-xs">+ Quotation</a>
+      {% endif %}
+      {% if 'clients.manage' in workspace_perms %}
+        <a href="{% url 'clients:create' %}" class="btn-secondary text-xs">+ Client</a>
+      {% endif %}
+      {% if 'projects.manage' in workspace_perms %}
+        <a href="{% url 'projects:create' %}" class="btn-secondary text-xs">+ Project</a>
+      {% endif %}
+      {% if 'payments.create' in workspace_perms %}
+        <a href="{% url 'payments:create' %}" class="btn-secondary text-xs">Record Payment</a>
+      {% endif %}
+      {% if 'expenses.manage' in workspace_perms %}
+        <a href="{% url 'expenses:create' %}" class="btn-secondary text-xs">+ Expense</a>
+      {% endif %}
     </div>
   </div>
 
-  <!-- Primary KPIs -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-    <div class="card p-5 border-l-4 border-l-slate-900">
-      <div class="flex items-center justify-between">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Invoiced</p>
+  <!-- Global Date Filter Bar -->
+  <form method="get" class="card p-4 space-y-3">
+    {% if p_search %}<input type="hidden" name="p_q" value="{{ p_search }}">{% endif %}
+    {% if p_status %}<input type="hidden" name="p_status" value="{{ p_status }}">{% endif %}
+    {% if p_sort %}<input type="hidden" name="p_sort" value="{{ p_sort }}">{% endif %}
+    <div class="flex flex-col sm:flex-row sm:items-end gap-3">
+      <div class="w-full sm:w-52">
+        <label for="id_period" class="block text-[11px] font-medium text-slate-600 mb-1">Financial Period</label>
+        <select name="period" id="id_period" class="form-select text-xs">
+          {% for val, label in date_presets %}
+            <option value="{{ val }}" {% if dr.preset == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
       </div>
-      <p class="text-2xl font-semibold text-slate-900 tabular-nums mt-2">{{ total_invoiced|inr:currency_symbol }}</p>
-      <p class="text-xs text-slate-400 mt-1">Issued &amp; active invoices</p>
+      <div id="custom-date-fields" class="{% if dr.preset != 'custom' %}hidden{% endif %} grid grid-cols-1 sm:grid-cols-2 gap-3 w-full sm:w-auto">
+        <div>
+          <label for="id_start" class="block text-[11px] font-medium text-slate-600 mb-1">Start Date</label>
+          <input type="date" name="start" id="id_start" value="{{ dr.start_date|date:'Y-m-d' }}" class="form-input text-xs">
+        </div>
+        <div>
+          <label for="id_end" class="block text-[11px] font-medium text-slate-600 mb-1">End Date</label>
+          <input type="date" name="end" id="id_end" value="{{ dr.end_date|date:'Y-m-d' }}" class="form-input text-xs">
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="submit" class="btn-primary text-xs py-2 px-4">Apply</button>
+        <a href="{% url 'dashboard:index' %}" class="btn-secondary text-xs py-2 px-3">Reset</a>
+      </div>
+    </div>
+    {% if dr.error %}
+      <p class="text-xs text-rose-600 font-medium">{{ dr.error }}</p>
+    {% endif %}
+  </form>
+
+  <!-- Section 2: Financial Overview (4 Primary KPIs) -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div class="card p-5 border-l-4 border-l-slate-900">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Invoiced</p>
+        <span class="text-[11px] text-slate-400">{{ summary.total_invoiced_count }} inv</span>
+      </div>
+      <p class="text-2xl font-semibold text-slate-900 tabular-nums mt-2">{{ summary.total_invoiced|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-500 mt-1">
+        Issued in {{ dr.label|lower }}
+        {% if summary.prev_invoiced != None %} · Prev: {{ summary.prev_invoiced|inr:currency_symbol }}{% endif %}
+      </p>
     </div>
 
     <div class="card p-5 border-l-4 border-l-emerald-600">
-      <div class="flex items-center justify-between">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Total Collected</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Payments Collected</p>
+        <span class="text-[11px] text-slate-400">{{ summary.total_collected_count }} pmt</span>
       </div>
-      <p class="text-2xl font-semibold text-emerald-700 tabular-nums mt-2">{{ total_collected|inr:currency_symbol }}</p>
-      <p class="text-xs text-slate-400 mt-1">Verified payments received</p>
+      <p class="text-2xl font-semibold text-emerald-700 tabular-nums mt-2">{{ summary.total_collected|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-500 mt-1">
+        Received in {{ dr.label|lower }}
+        {% if summary.prev_collected != None %} · Prev: {{ summary.prev_collected|inr:currency_symbol }}{% endif %}
+      </p>
     </div>
 
     <div class="card p-5 border-l-4 border-l-amber-500">
-      <div class="flex items-center justify-between">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Outstanding</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Outstanding Receivables</p>
+        <span class="text-[11px] text-amber-700 font-medium">{{ summary.outstanding_count }} open</span>
       </div>
-      <p class="text-2xl font-semibold text-amber-700 tabular-nums mt-2">{{ outstanding_payments|inr:currency_symbol }}</p>
-      <p class="text-xs text-slate-400 mt-1">Pending client receivables</p>
+      <p class="text-2xl font-semibold text-amber-700 tabular-nums mt-2">{{ summary.outstanding_receivables|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-500 mt-1">Point-in-time balance across all open invoices</p>
     </div>
 
     <div class="card p-5 border-l-4 border-l-rose-600">
-      <div class="flex items-center justify-between">
-        <p class="text-xs font-medium uppercase tracking-wider text-slate-500">Overdue ({{ overdue_count }})</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Overdue Receivables</p>
+        <span class="text-[11px] text-rose-700 font-medium">{{ summary.overdue_count }} overdue</span>
       </div>
-      <p class="text-2xl font-semibold text-rose-700 tabular-nums mt-2">{{ overdue_amount|inr:currency_symbol }}</p>
-      <p class="text-xs text-slate-400 mt-1">Past due date</p>
+      <p class="text-2xl font-semibold text-rose-700 tabular-nums mt-2">{{ summary.overdue_receivables|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-500 mt-1">Point-in-time balance past due date</p>
     </div>
   </div>
 
-  <!-- Secondary KPIs -->
-  <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-    <a href="{% url 'clients:list' %}" class="card p-4 flex items-center justify-between hover:border-slate-300 transition-colors">
-      <span class="text-xs font-medium text-slate-500">Active Clients</span>
-      <span class="text-lg font-semibold text-slate-900 tabular-nums">{{ total_clients }}</span>
+  <!-- Section 3: Operational Summary -->
+  <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <a href="{% url 'projects:list' %}" class="card p-4 hover:border-slate-300 transition-colors">
+      <p class="text-[11px] font-medium text-slate-500">Active Projects</p>
+      <p class="text-lg font-semibold text-slate-900 tabular-nums mt-1">{{ summary.active_projects }}</p>
     </a>
-    <a href="{% url 'projects:list' %}" class="card p-4 flex items-center justify-between hover:border-slate-300 transition-colors">
-      <span class="text-xs font-medium text-slate-500">Active Projects</span>
-      <span class="text-lg font-semibold text-slate-900 tabular-nums">{{ active_projects }}</span>
+    <a href="{% url 'clients:list' %}" class="card p-4 hover:border-slate-300 transition-colors">
+      <p class="text-[11px] font-medium text-slate-500">Active Clients</p>
+      <p class="text-lg font-semibold text-slate-900 tabular-nums mt-1">{{ summary.active_clients }}</p>
     </a>
-    <a href="{% url 'expenses:list' %}" class="card p-4 flex items-center justify-between hover:border-slate-300 transition-colors">
-      <span class="text-xs font-medium text-slate-500">Internal Expenses</span>
-      <span class="text-lg font-semibold text-slate-900 tabular-nums">{{ total_expenses|inr:currency_symbol }}</span>
+    <a href="{% url 'expenses:list' %}" class="card p-4 hover:border-slate-300 transition-colors">
+      <p class="text-[11px] font-medium text-slate-500">Expenses ({{ dr.label }})</p>
+      <p class="text-lg font-semibold text-slate-900 tabular-nums mt-1">{{ summary.total_expenses|inr:currency_symbol }}</p>
+    </a>
+    <a href="{% url 'payments:list' %}" class="card p-4 hover:border-slate-300 transition-colors">
+      <p class="text-[11px] font-medium text-slate-500">Payments Received</p>
+      <p class="text-lg font-semibold text-emerald-700 tabular-nums mt-1">{{ summary.total_collected_count }}</p>
+    </a>
+    <a href="{% url 'invoicing:list' %}?project=unassigned" class="card p-4 hover:border-amber-300 transition-colors {% if summary.unassigned_invoice_count > 0 %}border-amber-200 bg-amber-50/30{% endif %}">
+      <p class="text-[11px] font-medium text-slate-500">Unassigned Invoices</p>
+      <p class="text-lg font-semibold text-slate-900 tabular-nums mt-1">{{ summary.unassigned_invoice_count }}</p>
+      <p class="text-[11px] text-slate-400 tabular-nums">{{ summary.unassigned_invoice_total|inr:currency_symbol }}</p>
+    </a>
+    <a href="{% url 'expenses:list' %}?project=unassigned" class="card p-4 hover:border-amber-300 transition-colors {% if summary.unassigned_expense_count > 0 %}border-amber-200 bg-amber-50/30{% endif %}">
+      <p class="text-[11px] font-medium text-slate-500">Unassigned Expenses</p>
+      <p class="text-lg font-semibold text-slate-900 tabular-nums mt-1">{{ summary.unassigned_expense_count }}</p>
+      <p class="text-[11px] text-slate-400 tabular-nums">{{ summary.unassigned_expense_total|inr:currency_symbol }}</p>
     </a>
   </div>
 
-  <!-- Monthly Revenue -->
-  {% if monthly_revenue %}
-  <div class="card p-5">
-    <h3 class="text-sm font-semibold text-slate-900 mb-3">Monthly Revenue (Collections)</h3>
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      {% for row in monthly_revenue %}
-        <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70">
-          <p class="text-xs font-medium text-slate-500">{{ row.month|date:"M Y" }}</p>
-          <p class="text-sm font-semibold text-slate-900 tabular-nums mt-1">{{ row.total|inr:currency_symbol }}</p>
+  <!-- Section 4: Project Financial Breakdown -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div>
+        <h3 class="text-sm font-semibold text-slate-900">Project Financial Breakdown</h3>
+        <p class="text-xs text-slate-500">Invoiced, collected, and expenses for {{ dr.label|lower }}; outstanding is point-in-time.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <form method="get" class="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="period" value="{{ dr.preset }}">
+          {% if dr.preset == 'custom' %}
+            <input type="hidden" name="start" value="{{ dr.start_date|date:'Y-m-d' }}">
+            <input type="hidden" name="end" value="{{ dr.end_date|date:'Y-m-d' }}">
+          {% endif %}
+          <input type="text" name="p_q" value="{{ p_search }}" placeholder="Search project or client..." class="form-input text-xs py-1.5 w-full sm:w-44">
+          <select name="p_status" class="form-select text-xs py-1.5 w-full sm:w-36">
+            <option value="">All Statuses</option>
+            {% for val, label in project_status_choices %}
+              <option value="{{ val }}" {% if p_status == val %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <select name="p_sort" class="form-select text-xs py-1.5 w-full sm:w-36">
+            <option value="invoiced" {% if p_sort == 'invoiced' %}selected{% endif %}>Sort: Invoiced</option>
+            <option value="collected" {% if p_sort == 'collected' %}selected{% endif %}>Sort: Collected</option>
+            <option value="outstanding" {% if p_sort == 'outstanding' %}selected{% endif %}>Sort: Outstanding</option>
+            <option value="expenses" {% if p_sort == 'expenses' %}selected{% endif %}>Sort: Expenses</option>
+            <option value="name" {% if p_sort == 'name' %}selected{% endif %}>Sort: Name</option>
+          </select>
+          <button type="submit" class="btn-secondary text-xs py-1.5 px-3">Filter</button>
+        </form>
+        <a href="{% url 'projects:list' %}" class="text-xs font-medium text-blue-600 hover:underline px-2">View all projects</a>
+      </div>
+    </div>
+
+    <!-- Desktop Table -->
+    <div class="hidden md:block overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Project</th>
+            <th class="px-4 py-3 text-left">Client</th>
+            <th class="px-4 py-3 text-right">Invoiced</th>
+            <th class="px-4 py-3 text-right">Collected</th>
+            <th class="px-4 py-3 text-right">Outstanding</th>
+            <th class="px-4 py-3 text-right">Expenses</th>
+            <th class="px-4 py-3 text-left">Status</th>
+            <th class="px-4 py-3 text-left">Deadline</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for row in project_rows %}
+          <tr class="hover:bg-slate-50 {% if row.is_unassigned %}bg-amber-50/30{% endif %}">
+            <td class="px-4 py-3 font-medium text-slate-900">
+              {% if row.is_unassigned %}
+                <a href="{% url 'invoicing:list' %}?project=unassigned" class="text-amber-800 hover:underline">Unassigned Records</a>
+              {% else %}
+                <a href="{% url 'projects:detail' row.project.pk %}" class="hover:text-blue-600">{{ row.name }}</a>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-slate-600">
+              {% if row.client_id %}
+                <a href="{% url 'clients:detail' row.client_id %}" class="hover:underline">{{ row.client_name }}</a>
+              {% else %}
+                {{ row.client_name }}
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums">
+              {% if row.is_unassigned %}
+                <a href="{% url 'invoicing:list' %}?project=unassigned" class="hover:underline">{{ row.invoiced|inr:currency_symbol }}</a>
+              {% else %}
+                <a href="{% url 'invoicing:list' %}?project={{ row.project.pk }}" class="hover:underline">{{ row.invoiced|inr:currency_symbol }}</a>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-emerald-700 font-medium">{{ row.collected|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium {% if row.outstanding > 0 %}text-amber-700{% else %}text-slate-500{% endif %}">{{ row.outstanding|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600">
+              {% if row.is_unassigned %}
+                <a href="{% url 'expenses:list' %}?project=unassigned" class="hover:underline">{{ row.expenses|inr:currency_symbol }}</a>
+              {% else %}
+                <a href="{% url 'expenses:list' %}?project={{ row.project.pk }}" class="hover:underline">{{ row.expenses|inr:currency_symbol }}</a>
+              {% endif %}
+            </td>
+            <td class="px-4 py-3">
+              <span class="px-2 py-0.5 text-xs font-medium rounded-full {% if row.is_unassigned %}bg-amber-100 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">
+                {{ row.status_display }}
+              </span>
+            </td>
+            <td class="px-4 py-3 text-xs tabular-nums {% if row.is_overdue_deadline %}text-rose-700 font-semibold{% else %}text-slate-500{% endif %}">
+              {% if row.deadline %}{{ row.deadline|date:"j M Y" }}{% if row.is_overdue_deadline %} (Overdue){% endif %}{% else %}—{% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">No projects match your filters.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Mobile Stacked Project Cards -->
+    <div class="md:hidden divide-y divide-slate-100">
+      {% for row in project_rows %}
+      <div class="p-4 space-y-2.5 {% if row.is_unassigned %}bg-amber-50/30{% endif %}">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            {% if row.is_unassigned %}
+              <a href="{% url 'invoicing:list' %}?project=unassigned" class="font-semibold text-sm text-amber-800">Unassigned Records</a>
+            {% else %}
+              <a href="{% url 'projects:detail' row.project.pk %}" class="font-semibold text-sm text-slate-900">{{ row.name }}</a>
+            {% endif %}
+            <p class="text-xs text-slate-500">{{ row.client_name }}</p>
+          </div>
+          <span class="px-2 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 text-slate-700">{{ row.status_display }}</span>
         </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div><span class="text-slate-400">Invoiced:</span> <strong class="tabular-nums">{{ row.invoiced|inr:currency_symbol }}</strong></div>
+          <div><span class="text-slate-400">Collected:</span> <strong class="tabular-nums text-emerald-700">{{ row.collected|inr:currency_symbol }}</strong></div>
+          <div><span class="text-slate-400">Outstanding:</span> <strong class="tabular-nums text-amber-700">{{ row.outstanding|inr:currency_symbol }}</strong></div>
+          <div><span class="text-slate-400">Expenses:</span> <strong class="tabular-nums">{{ row.expenses|inr:currency_symbol }}</strong></div>
+        </div>
+      </div>
+      {% empty %}
+      <p class="p-6 text-sm text-center text-slate-500">No projects match your filters.</p>
       {% endfor %}
     </div>
   </div>
-  {% endif %}
 
-  <!-- Recent Invoices & Recent Payments -->
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-    <div class="card overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-sm font-semibold text-slate-900">Recent Invoices</h3>
-        <a href="{% url 'invoicing:list' %}" class="text-xs font-medium text-blue-600 hover:underline">View all</a>
+  <!-- Section 5 & Section 6: Monthly Financial Trend + Attention Required -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Monthly Financial Trend (7 cols) -->
+    <div class="lg:col-span-7 card p-5 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm font-semibold text-slate-900">Monthly Financial Trend (Last 6 Months)</h3>
+          <p class="text-xs text-slate-500">Issued invoices, collected payments, and logged expenses.</p>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] text-slate-600">
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-slate-900"></span> Invoiced</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-emerald-600"></span> Collected</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-sm bg-rose-500"></span> Expenses</span>
+        </div>
       </div>
-      <div class="divide-y divide-slate-100 text-sm">
-        {% for inv in recent_invoices %}
-          <div class="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/70 transition-colors">
-            <div>
-              <div class="flex items-center gap-2">
-                <a href="{% url 'invoicing:detail' inv.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ inv.invoice_number }}</a>
-                <span class="px-2 py-0.5 text-[10px] font-medium rounded-full
-                  {% if inv.status == 'paid' %}bg-emerald-50 text-emerald-700
-                  {% elif inv.status == 'partially_paid' %}bg-blue-50 text-blue-700
-                  {% elif inv.status == 'overdue' or inv.is_overdue %}bg-rose-50 text-rose-700
-                  {% elif inv.status == 'draft' %}bg-slate-100 text-slate-600
-                  {% else %}bg-amber-50 text-amber-700{% endif %}">
-                  {{ inv.get_status_display }}
-                </span>
-              </div>
-              <p class="text-xs text-slate-500 mt-0.5">{{ inv.client.display_name }} · {{ inv.issue_date }}</p>
-            </div>
-            <div class="text-right tabular-nums">
-              <div class="font-medium text-slate-900">{{ inv.grand_total|inr:currency_symbol }}</div>
-              {% if inv.balance_due > 0 %}
-                <div class="text-xs text-amber-600">Due: {{ inv.balance_due|inr:currency_symbol }}</div>
-              {% elif inv.amount_paid > 0 %}
-                <div class="text-xs text-emerald-600">Settled</div>
-              {% endif %}
-            </div>
+
+      <div class="grid grid-cols-6 gap-2 items-end h-36 pt-4 border-b border-slate-200 pb-2">
+        {% for m in monthly_trend %}
+        <div class="flex flex-col items-center gap-1 h-full justify-end" title="{{ m.month_date|date:'M Y' }}: Invoiced {{ m.invoiced|inr:currency_symbol }}, Collected {{ m.collected|inr:currency_symbol }}, Expenses {{ m.expenses|inr:currency_symbol }}">
+          <div class="w-full flex items-end justify-center gap-1 h-24">
+            <div class="w-2.5 sm:w-3 bg-slate-900 rounded-t" style="height: {{ m.invoiced_pct }}%; min-height: {% if m.invoiced > 0 %}4px{% else %}0{% endif %};"></div>
+            <div class="w-2.5 sm:w-3 bg-emerald-600 rounded-t" style="height: {{ m.collected_pct }}%; min-height: {% if m.collected > 0 %}4px{% else %}0{% endif %};"></div>
+            <div class="w-2.5 sm:w-3 bg-rose-500 rounded-t" style="height: {{ m.expenses_pct }}%; min-height: {% if m.expenses > 0 %}4px{% else %}0{% endif %};"></div>
           </div>
-        {% empty %}
-          <p class="px-5 py-6 text-sm text-slate-500">No invoices created yet.</p>
+          <span class="text-[10px] font-medium text-slate-500">{{ m.month_date|date:"M" }}</span>
+        </div>
         {% endfor %}
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs">
+          <thead class="text-slate-400 border-b border-slate-100">
+            <tr>
+              <th class="py-1.5 text-left font-medium">Month</th>
+              <th class="py-1.5 text-right font-medium">Invoiced</th>
+              <th class="py-1.5 text-right font-medium">Collected</th>
+              <th class="py-1.5 text-right font-medium">Expenses</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {% for m in monthly_trend %}
+            <tr>
+              <td class="py-1.5 font-medium text-slate-700">{{ m.month_date|date:"M Y" }}</td>
+              <td class="py-1.5 text-right tabular-nums text-slate-900">{{ m.invoiced|inr:currency_symbol }}</td>
+              <td class="py-1.5 text-right tabular-nums text-emerald-700">{{ m.collected|inr:currency_symbol }}</td>
+              <td class="py-1.5 text-right tabular-nums text-rose-700">{{ m.expenses|inr:currency_symbol }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
       </div>
     </div>
 
-    <div class="card overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-sm font-semibold text-slate-900">Recent Payments</h3>
-        <a href="{% url 'payments:list' %}" class="text-xs font-medium text-blue-600 hover:underline">View all</a>
+    <!-- Attention Required (5 cols) -->
+    <div class="lg:col-span-5 card overflow-hidden h-fit">
+      <div class="px-5 py-3.5 border-b border-slate-100">
+        <h3 class="text-sm font-semibold text-slate-900">Attention Required</h3>
+        <p class="text-xs text-slate-500">Overdue invoices, upcoming deadlines, and unassigned items.</p>
       </div>
       <div class="divide-y divide-slate-100 text-sm">
-        {% for pmt in recent_payments %}
-          <div class="px-5 py-3.5 flex items-center justify-between hover:bg-slate-50/70 transition-colors">
-            <div>
-              <a href="{% url 'invoicing:detail' pmt.invoice.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ pmt.invoice.invoice_number }}</a>
-              <p class="text-xs text-slate-500 mt-0.5">{{ pmt.payment_date }} · {{ pmt.get_method_display }}</p>
-            </div>
-            <span class="font-semibold text-emerald-700 tabular-nums">{{ pmt.amount|inr:currency_symbol }}</span>
+        {% for item in attention_items %}
+        <div class="px-5 py-3.5 flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <span class="inline-block px-2 py-0.5 text-[10px] font-semibold rounded-full
+              {% if item.level == 'danger' %}bg-rose-50 text-rose-700
+              {% elif item.level == 'warning' %}bg-amber-50 text-amber-700
+              {% else %}bg-slate-100 text-slate-700{% endif %}">
+              {{ item.badge }}
+            </span>
+            <p class="font-medium text-slate-900 truncate mt-1">{{ item.title }}</p>
+            <p class="text-xs text-slate-500">{{ item.subtitle }}</p>
           </div>
+          <div class="text-right shrink-0 space-y-1">
+            {% if item.amount != None %}
+              <div class="text-xs font-semibold tabular-nums text-slate-900">{{ item.amount|inr:currency_symbol }}</div>
+            {% endif %}
+            <div class="flex items-center justify-end gap-2 text-xs">
+              {% if item.invoice %}
+                <a href="{% url 'invoicing:detail' item.invoice.pk %}" class="text-blue-600 hover:underline">View</a>
+                {% if item.invoice.balance_due > 0 %}
+                  <a href="{% url 'payments:create' %}?invoice={{ item.invoice.pk }}" class="text-emerald-700 hover:underline">Pay</a>
+                {% endif %}
+              {% elif item.project %}
+                <a href="{% url 'projects:detail' item.project.pk %}" class="text-blue-600 hover:underline">Open</a>
+              {% endif %}
+            </div>
+          </div>
+        </div>
         {% empty %}
-          <p class="px-5 py-6 text-sm text-slate-500">No payments recorded yet.</p>
+        <p class="px-5 py-8 text-sm text-slate-500 text-center">No urgent items right now.</p>
         {% endfor %}
       </div>
     </div>
   </div>
+
+  <!-- Section 7: Recent Activity (Tabbed) -->
+  <div class="card overflow-hidden">
+    <div class="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+      <h3 class="text-sm font-semibold text-slate-900">Recent Activity</h3>
+      <div class="flex flex-wrap gap-1.5" role="tablist" id="recent-tabs">
+        <button type="button" data-tab="invoices" class="recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white">Invoices</button>
+        <button type="button" data-tab="payments" class="recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Payments</button>
+        <button type="button" data-tab="expenses" class="recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Expenses</button>
+        <button type="button" data-tab="projects" class="recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Projects</button>
+        {% if 'audit.view' in workspace_perms %}
+          <button type="button" data-tab="audit" class="recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Audit</button>
+        {% endif %}
+      </div>
+    </div>
+
+    <div data-tab-panel="invoices" class="recent-tab-panel divide-y divide-slate-100 text-sm">
+      {% for inv in recent_invoices %}
+      <div class="px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <a href="{% url 'invoicing:detail' inv.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ inv.invoice_number }}</a>
+          <p class="text-xs text-slate-500">{{ inv.client.display_name }} · {% if inv.project %}{{ inv.project.name }}{% else %}Unassigned{% endif %} · {{ inv.issue_date }}</p>
+        </div>
+        <div class="text-right tabular-nums">
+          <div class="font-medium text-slate-900">{{ inv.grand_total|inr:currency_symbol }}</div>
+          <div class="text-xs text-slate-500">{{ inv.get_status_display }}</div>
+        </div>
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-sm text-slate-500">No recent invoices.</p>
+      {% endfor %}
+    </div>
+
+    <div data-tab-panel="payments" class="recent-tab-panel hidden divide-y divide-slate-100 text-sm">
+      {% for pmt in recent_payments %}
+      <div class="px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <a href="{% url 'invoicing:detail' pmt.invoice.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ pmt.invoice.invoice_number }}</a>
+          <p class="text-xs text-slate-500">{{ pmt.invoice.client.display_name }} · {% if pmt.invoice.project %}{{ pmt.invoice.project.name }}{% else %}Unassigned{% endif %} · {{ pmt.payment_date }} · {{ pmt.get_method_display }}</p>
+        </div>
+        <span class="font-semibold text-emerald-700 tabular-nums">{{ pmt.amount|inr:currency_symbol }}</span>
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-sm text-slate-500">No recent payments.</p>
+      {% endfor %}
+    </div>
+
+    <div data-tab-panel="expenses" class="recent-tab-panel hidden divide-y divide-slate-100 text-sm">
+      {% for exp in recent_expenses %}
+      <div class="px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <a href="{% url 'expenses:edit' exp.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ exp.title }}</a>
+          <p class="text-xs text-slate-500">{{ exp.get_category_display }} · {% if exp.project %}{{ exp.project.name }}{% else %}Unassigned{% endif %} · {{ exp.expense_date }}</p>
+        </div>
+        <span class="font-medium text-rose-700 tabular-nums">{{ exp.amount|inr:currency_symbol }}</span>
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-sm text-slate-500">No recent expenses.</p>
+      {% endfor %}
+    </div>
+
+    <div data-tab-panel="projects" class="recent-tab-panel hidden divide-y divide-slate-100 text-sm">
+      {% for proj in recent_projects %}
+      <div class="px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <a href="{% url 'projects:detail' proj.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ proj.name }}</a>
+          <p class="text-xs text-slate-500">{{ proj.client.display_name }} · {{ proj.get_status_display }}</p>
+        </div>
+        <span class="font-medium text-slate-700 tabular-nums">{{ proj.quoted_price|inr:currency_symbol }}</span>
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-sm text-slate-500">No projects yet.</p>
+      {% endfor %}
+    </div>
+
+    {% if 'audit.view' in workspace_perms %}
+    <div data-tab-panel="audit" class="recent-tab-panel hidden divide-y divide-slate-100 text-sm">
+      {% for log in audit_logs %}
+      <div class="px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <span class="font-medium text-slate-900">{{ log.action }}</span>
+          <span class="text-xs text-slate-600 ml-1">{{ log.description }}</span>
+        </div>
+        <span class="text-xs text-slate-400 whitespace-nowrap">{{ log.created_at|date:"j M, H:i" }}</span>
+      </div>
+      {% empty %}
+      <p class="px-5 py-6 text-sm text-slate-500">No audit entries.</p>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const periodEl = document.getElementById('id_period');
+  const customFields = document.getElementById('custom-date-fields');
+  if (periodEl && customFields) {
+    periodEl.addEventListener('change', () => {
+      customFields.classList.toggle('hidden', periodEl.value !== 'custom');
+    });
+  }
+
+  const tabBtns = document.querySelectorAll('.recent-tab-btn');
+  const panels = document.querySelectorAll('.recent-tab-panel');
+  tabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.tab;
+      tabBtns.forEach((b) => {
+        const active = b.dataset.tab === target;
+        b.className = active
+          ? 'recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-900 text-white'
+          : 'recent-tab-btn px-3 py-1.5 rounded-md text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200';
+      });
+      panels.forEach((p) => p.classList.toggle('hidden', p.dataset.tabPanel !== target));
+    });
+  });
+});
+</script>
 {% endblock %}

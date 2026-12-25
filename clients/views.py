@@ -123,3 +123,20 @@ def client_toggle_archive(request, pk):
     )
     messages.success(request, f'Client "{client.display_name}" {action}.')
     return redirect('clients:list')
+
+
+@login_required
+@workspace_permission_required('clients.manage')
+@require_POST
+def client_delete(request, pk):
+    from django.db.models import ProtectedError
+    client = get_object_or_404(Client, pk=pk, workspace=request.workspace)
+    name = client.display_name
+    try:
+        client.delete()
+        ActivityLog.log(request.user, 'deleted', 'Client', pk, f'Deleted client "{name}".', workspace=request.workspace)
+        messages.success(request, f'Client "{name}" deleted.')
+        return redirect('clients:list')
+    except ProtectedError:
+        messages.error(request, f'Cannot delete "{name}" because it has linked projects, invoices, or quotations. Archive it instead.')
+        return redirect('clients:detail', pk=client.pk)

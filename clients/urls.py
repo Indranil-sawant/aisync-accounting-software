@@ -8,5 +8,6 @@ urlpatterns = [
     path('new/', views.client_create, name='create'),
     path('<int:pk>/', views.client_detail, name='detail'),
     path('<int:pk>/edit/', views.client_edit, name='edit'),
+    path('<int:pk>/delete/', views.client_delete, name='delete'),
     path('<int:pk>/toggle-archive/', views.client_toggle_archive, name='toggle_archive'),
 ]

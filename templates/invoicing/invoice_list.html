@@ -20,6 +20,13 @@
         <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
       {% endfor %}
     </select>
+    <select name="project" class="form-select max-w-[200px]">
+      <option value="">All Projects</option>
+      <option value="unassigned" {% if project_filter == 'unassigned' %}selected{% endif %}>Unassigned Only</option>
+      {% for p in projects %}
+        <option value="{{ p.pk }}" {% if project_filter == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
+      {% endfor %}
+    </select>
     <button type="submit" class="btn-secondary">Filter</button>
   </form>
 

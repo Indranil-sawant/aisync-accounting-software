@@ -31,8 +31,15 @@
 
   <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
     {% with app_name=request.resolver_match.app_name %}
+    <div class="pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Workspace</div>
     <a href="{% url 'dashboard:index' %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'dashboard' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
       <span>Dashboard</span>
+    </a>
+    <a href="/projects/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'projects' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Projects</span>
+    </a>
+    <a href="/clients/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'clients' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
+      <span>Clients</span>
     </a>
 
     <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Billing</div>
@@ -47,12 +54,6 @@
     </a>
 
     <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Operations</div>
-    <a href="/clients/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'clients' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
-      <span>Clients</span>
-    </a>
-    <a href="/projects/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'projects' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
-      <span>Projects</span>
-    </a>
     <a href="/services/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium {% if app_name == 'services' %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-50 hover:text-slate-900{% endif %}">
       <span>Services</span>
     </a>
@@ -60,7 +61,7 @@
       <span>Expenses</span>
     </a>
 
-    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Workspace &amp; Security</div>
+    <div class="pt-3 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Administration</div>
     {% if current_workspace and 'members.view' in workspace_perms %}
     <a href="{% url 'ws:members' current_workspace.slug %}" class="flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900">
       <span>Members &amp; Roles</span>

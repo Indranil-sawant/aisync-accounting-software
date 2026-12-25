@@ -121,6 +121,7 @@ def _builder_context(form, workspace, invoice=None, items=None):
 def invoice_list(request):
     query = request.GET.get('q', '').strip()
     status_filter = request.GET.get('status', '').strip()
+    project_filter = request.GET.get('project', '').strip()
     invoices = Invoice.objects.filter(workspace=request.workspace).select_related('client', 'project')
     if query:
         invoices = invoices.filter(
@@ -130,6 +131,10 @@ def invoice_list(request):
         )
     if status_filter:
         invoices = invoices.filter(status=status_filter)
+    if project_filter == 'unassigned':
+        invoices = invoices.filter(project__isnull=True)
+    elif project_filter.isdigit():
+        invoices = invoices.filter(project_id=int(project_filter))
 
     return render(
         request,
@@ -138,9 +143,35 @@ def invoice_list(request):
             'invoices': invoices,
             'query': query,
             'status_filter': status_filter,
+            'project_filter': project_filter,
+            'projects': Project.objects.filter(workspace=request.workspace).order_by('name'),
             'status_choices': Invoice.STATUS_CHOICES,
         },
     )
+
+
+@login_required
+@workspace_permission_required('invoices.edit')
+@require_POST
+def invoice_assign_project(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk, workspace=request.workspace)
+    proj_id = request.POST.get('project_id', '').strip()
+    if proj_id:
+        proj = get_object_or_404(Project, pk=proj_id, workspace=request.workspace)
+        invoice.project = proj
+    else:
+        invoice.project = None
+    invoice.save(update_fields=['project', 'updated_at'])
+    ActivityLog.log(
+        request.user,
+        'assigned_project',
+        'Invoice',
+        invoice.pk,
+        f'Assigned invoice {invoice.invoice_number} to project {invoice.project.name if invoice.project else "Unassigned"}.',
+        workspace=request.workspace,
+    )
+    messages.success(request, f'Updated project for {invoice.invoice_number}.')
+    return redirect(request.META.get('HTTP_REFERER') or 'invoicing:detail', pk=invoice.pk) if not request.META.get('HTTP_REFERER') else redirect(request.META['HTTP_REFERER'])
 
 
 def _record_immediate_payment(request, invoice, payment_mode: str):
@@ -355,6 +386,21 @@ def invoice_cancel(request, pk):
     ActivityLog.log(request.user, new_status, 'Invoice', invoice.pk, f'Marked invoice {invoice.invoice_number} as {new_status}.', workspace=request.workspace)
     messages.success(request, f'Invoice {invoice.invoice_number} marked as {invoice.get_status_display()}.')
     return redirect('invoicing:detail', pk=invoice.pk)
+
+
+@login_required
+@workspace_permission_required('invoices.delete')
+@require_POST
+def invoice_delete(request, pk):
+    invoice = get_object_or_404(Invoice, pk=pk, workspace=request.workspace)
+    if invoice.payments.exists():
+        messages.error(request, 'Cannot delete an invoice that has recorded payments. Delete its payments first.')
+        return redirect('invoicing:detail', pk=invoice.pk)
+    num = invoice.invoice_number
+    invoice.delete()
+    ActivityLog.log(request.user, 'deleted', 'Invoice', pk, f'Deleted invoice {num}.', workspace=request.workspace)
+    messages.success(request, f'Invoice {num} deleted.')
+    return redirect('invoicing:list')
 
 
 @login_required

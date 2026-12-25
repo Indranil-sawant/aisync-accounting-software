@@ -2,7 +2,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 from core.models import ActivityLog
+from dashboard.reporting import DATE_PRESETS, get_project_dashboard_data, resolve_date_range
 from projects.forms import ProjectForm
 from projects.models import Project
 from workspaces.permissions import workspace_permission_required
@@ -91,14 +93,72 @@ def project_edit(request, pk):
 @workspace_permission_required('projects.view')
 def project_detail(request, pk):
     project = get_object_or_404(Project.objects.select_related('client'), pk=pk, workspace=request.workspace)
-    invoices = project.invoices.filter(workspace=request.workspace) if hasattr(project, 'invoices') else []
-    expenses = project.expenses.filter(workspace=request.workspace) if hasattr(project, 'expenses') else []
+    preset = request.GET.get('period', 'all_time').strip()
+    start_str = request.GET.get('start', '').strip()
+    end_str = request.GET.get('end', '').strip()
+    active_tab = request.GET.get('tab', 'overview').strip()
+    dr = resolve_date_range(preset=preset, start_str=start_str, end_str=end_str)
+    data = get_project_dashboard_data(project, dr)
+
     return render(
         request,
         'projects/project_detail.html',
         {
             'project': project,
-            'invoices': invoices,
-            'expenses': expenses,
+            'dr': dr,
+            'date_presets': DATE_PRESETS,
+            'active_tab': active_tab,
+            'lifetime': data['lifetime'],
+            'period_totals': data['period'],
+            'invoices': data['invoices'],
+            'quotations': data['quotations'],
+            'payments': data['payments'],
+            'expenses': data['expenses'],
+            'billed_services': data['billed_services'],
+            'timeline': data['timeline'],
         },
     )
+
+
+@login_required
+@workspace_permission_required('projects.manage')
+@require_POST
+def project_update_deadline(request, pk):
+    project = get_object_or_404(Project, pk=pk, workspace=request.workspace)
+    new_deadline = request.POST.get('completion_date', '').strip()
+    if new_deadline:
+        from datetime import date
+        try:
+            parsed = date.fromisoformat(new_deadline)
+            if project.start_date and parsed < project.start_date:
+                messages.error(request, 'Deadline cannot be before project start date.')
+            else:
+                project.completion_date = parsed
+                project.save(update_fields=['completion_date', 'updated_at'])
+                ActivityLog.log(
+                    request.user,
+                    'deadline_updated',
+                    'Project',
+                    project.pk,
+                    f'Updated deadline for "{project.name}" to {parsed}.',
+                    workspace=request.workspace,
+                )
+                messages.success(request, f'Project deadline updated to {parsed}.')
+        except ValueError:
+            messages.error(request, 'Invalid date format.')
+    return redirect('projects:detail', pk=project.pk)
+
+
+@login_required
+@workspace_permission_required('projects.manage')
+@require_POST
+def project_delete(request, pk):
+    project = get_object_or_404(Project, pk=pk, workspace=request.workspace)
+    if project.invoices.exists() or project.quotations.exists():
+        messages.error(request, 'Cannot delete a project that has linked invoices or quotations.')
+        return redirect('projects:detail', pk=project.pk)
+    name = project.name
+    project.delete()
+    ActivityLog.log(request.user, 'deleted', 'Project', pk, f'Deleted project "{name}".', workspace=request.workspace)
+    messages.success(request, f'Project "{name}" deleted.')
+    return redirect('projects:list')

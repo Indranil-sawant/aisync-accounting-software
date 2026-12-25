@@ -84,3 +84,15 @@ def seed_services(request):
             created_count += 1
     messages.success(request, f'Added {created_count} default services to your workspace catalogue.')
     return redirect('services:list')
+
+
+@login_required
+@workspace_permission_required('services.manage')
+@require_POST
+def service_delete(request, pk):
+    service = get_object_or_404(ServiceItem, pk=pk, workspace=request.workspace)
+    name = service.name
+    service.delete()
+    ActivityLog.log(request.user, 'deleted', 'ServiceItem', pk, f'Deleted service "{name}".', workspace=request.workspace)
+    messages.success(request, f'Service "{name}" deleted.')
+    return redirect('services:list')

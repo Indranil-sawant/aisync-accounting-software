@@ -7,5 +7,6 @@ urlpatterns = [
     path('', views.service_list, name='list'),
     path('new/', views.service_create, name='create'),
     path('<int:pk>/edit/', views.service_edit, name='edit'),
+    path('<int:pk>/delete/', views.service_delete, name='delete'),
     path('seed-defaults/', views.seed_services, name='seed_defaults'),
 ]

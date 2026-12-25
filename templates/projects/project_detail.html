@@ -1,45 +1,310 @@
 {% extends "base.html" %}
 {% load currency_tags %}
-{% block title %}{{ project.name }}{% endblock %}
-{% block page_title %}Project Detail{% endblock %}
+{% block title %}{{ project.name }} · Project Dashboard{% endblock %}
+{% block page_title %}{{ project.name }}{% endblock %}
 {% block content %}
 <div class="space-y-6">
-  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-    <div>
-      <h2 class="text-xl font-semibold text-slate-900">{{ project.name }}</h2>
-      <p class="text-sm text-slate-500">Client: <a href="{% url 'clients:detail' project.client.pk %}" class="text-blue-600 hover:underline">{{ project.client.display_name }}</a> · {{ project.get_status_display }}</p>
+
+  <!-- Breadcrumb & Header -->
+  <div class="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+    <div class="space-y-1">
+      <div class="text-xs text-slate-500 flex items-center gap-1.5">
+        <a href="{% url 'projects:list' %}" class="hover:text-slate-900">Projects</a>
+        <span>/</span>
+        <span class="text-slate-900 font-medium">{{ project.name }}</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h2 class="page-heading font-semibold text-slate-900">{{ project.name }}</h2>
+        <span class="px-2.5 py-0.5 text-xs font-medium rounded-full bg-slate-100 text-slate-700">{{ project.get_status_display }}</span>
+      </div>
+      <p class="text-xs text-slate-500">
+        Client: <a href="{% url 'clients:detail' project.client.pk %}" class="text-blue-600 hover:underline font-medium">{{ project.client.display_name }}</a>
+        {% if project.start_date %} · Start: {{ project.start_date|date:"j M Y" }}{% endif %}
+        {% if project.completion_date %} · Deadline: {{ project.completion_date|date:"j M Y" }}{% endif %}
+      </p>
     </div>
-    <div class="flex items-center gap-2">
-      <a href="/invoices/new/?client={{ project.client.pk }}&project={{ project.pk }}" class="btn-primary text-xs">+ Invoice Project</a>
-      <a href="/expenses/new/?project={{ project.pk }}" class="btn-secondary text-xs">+ Add Expense</a>
-      <a href="{% url 'projects:edit' project.pk %}" class="btn-secondary text-xs">Edit</a>
+
+    <div class="flex flex-wrap items-center gap-2">
+      {% if 'invoices.create' in workspace_perms %}
+        <a href="{% url 'invoicing:create' %}?client={{ project.client.pk }}&project={{ project.pk }}" class="btn-primary text-xs">+ Invoice Project</a>
+      {% endif %}
+      {% if 'expenses.manage' in workspace_perms %}
+        <a href="{% url 'expenses:create' %}?project={{ project.pk }}" class="btn-secondary text-xs">+ Add Expense</a>
+      {% endif %}
+      {% if 'projects.manage' in workspace_perms %}
+        <a href="{% url 'projects:edit' project.pk %}" class="btn-secondary text-xs">Edit Project</a>
+        <form method="post" action="{% url 'projects:delete' project.pk %}" onsubmit="return confirm('Delete project {{ project.name }}?');">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Delete</button>
+        </form>
+      {% endif %}
     </div>
   </div>
 
-  <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
-    <div class="card p-4">
-      <p class="text-xs text-slate-500">Quoted Price</p>
-      <p class="text-lg font-semibold tabular-nums mt-1">{{ project.quoted_price|inr:currency_symbol }}</p>
+  <!-- Lifetime Financial Summary -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="card p-5 border-l-4 border-l-slate-900">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Invoiced (Lifetime)</p>
+      <p class="text-2xl font-semibold tabular-nums text-slate-900 mt-1.5">{{ lifetime.invoiced|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">
+        {% if lifetime.contract_value > 0 %}Contract: {{ lifetime.contract_value|inr:currency_symbol }} · Uninvoiced: {{ lifetime.remaining_uninvoiced|inr:currency_symbol }}{% else %}No fixed contract value set{% endif %}
+      </p>
     </div>
-    <div class="card p-4">
-      <p class="text-xs text-slate-500">Total Invoiced</p>
-      <p class="text-lg font-semibold tabular-nums mt-1">{{ project.total_invoiced|inr:currency_symbol }}</p>
+    <div class="card p-5 border-l-4 border-l-emerald-600">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Payments Collected</p>
+      <p class="text-2xl font-semibold tabular-nums text-emerald-700 mt-1.5">{{ lifetime.collected|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">Cash contribution (collected − expenses): {{ lifetime.cash_contribution|inr:currency_symbol }}</p>
     </div>
-    <div class="card p-4">
-      <p class="text-xs text-slate-500">Internal Expenses</p>
-      <p class="text-lg font-semibold text-rose-700 tabular-nums mt-1">{{ project.total_expenses|inr:currency_symbol }}</p>
+    <div class="card p-5 border-l-4 border-l-amber-500">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Outstanding / Overdue</p>
+      <p class="text-2xl font-semibold tabular-nums text-amber-700 mt-1.5">{{ lifetime.outstanding|inr:currency_symbol }}</p>
+      <p class="text-xs text-rose-600 mt-1">Overdue: {{ lifetime.overdue|inr:currency_symbol }}</p>
     </div>
-    <div class="card p-4">
-      <p class="text-xs text-slate-500">Net Profitability</p>
-      <p class="text-lg font-semibold text-emerald-700 tabular-nums mt-1">{{ project.net_profit|inr:currency_symbol }}</p>
+    <div class="card p-5 border-l-4 border-l-rose-600">
+      <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Project Expenses</p>
+      <p class="text-2xl font-semibold tabular-nums text-rose-700 mt-1.5">{{ lifetime.expenses|inr:currency_symbol }}</p>
+      <p class="text-xs text-slate-400 mt-1">Invoiced contribution (invoiced − expenses): {{ lifetime.invoiced_contribution|inr:currency_symbol }}</p>
     </div>
   </div>
 
-  {% if project.notes %}
-  <div class="card p-5">
-    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2">Project Notes</h3>
-    <p class="text-sm text-slate-700 whitespace-pre-line">{{ project.notes }}</p>
+  <!-- Date Filter & Quick Deadline Bar -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+    <form method="get" class="lg:col-span-8 card p-4 flex flex-wrap items-end gap-3">
+      <input type="hidden" name="tab" value="{{ active_tab }}">
+      <div>
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">Period Filter</label>
+        <select name="period" class="form-select text-xs">
+          {% for val, label in date_presets %}
+            <option value="{{ val }}" {% if dr.preset == val %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      {% if dr.preset == 'custom' %}
+        <div>
+          <label class="block text-[11px] font-medium text-slate-600 mb-1">Start</label>
+          <input type="date" name="start" value="{{ dr.start_date|date:'Y-m-d' }}" class="form-input text-xs">
+        </div>
+        <div>
+          <label class="block text-[11px] font-medium text-slate-600 mb-1">End</label>
+          <input type="date" name="end" value="{{ dr.end_date|date:'Y-m-d' }}" class="form-input text-xs">
+        </div>
+      {% endif %}
+      <button type="submit" class="btn-secondary text-xs py-2">Apply</button>
+      <div class="text-xs text-slate-500 ml-auto">
+        Period ({{ dr.label }}): Invoiced <strong class="text-slate-900">{{ period_totals.invoiced|inr:currency_symbol }}</strong> · Collected <strong class="text-emerald-700">{{ period_totals.collected|inr:currency_symbol }}</strong> · Expenses <strong class="text-rose-700">{{ period_totals.expenses|inr:currency_symbol }}</strong>
+      </div>
+    </form>
+
+    {% if 'projects.manage' in workspace_perms %}
+    <form method="post" action="{% url 'projects:update_deadline' project.pk %}" class="lg:col-span-4 card p-4 flex items-end gap-2">
+      {% csrf_token %}
+      <div class="flex-1 min-w-0">
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">Quick Update Deadline</label>
+        <input type="date" name="completion_date" value="{{ project.completion_date|date:'Y-m-d' }}" class="form-input text-xs">
+      </div>
+      <button type="submit" class="btn-secondary text-xs py-2 shrink-0">Save</button>
+    </form>
+    {% endif %}
   </div>
-  {% endif %}
+
+  <!-- Project Navigation Tabs -->
+  <div class="border-b border-slate-200 overflow-x-auto">
+    <nav class="flex gap-1 -mb-px text-xs sm:text-sm whitespace-nowrap" aria-label="Project sections">
+      <button type="button" data-proj-tab="overview" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-slate-900 text-slate-900">Overview</button>
+      <button type="button" data-proj-tab="invoices" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900">Invoices ({{ invoices|length }})</button>
+      <button type="button" data-proj-tab="quotations" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900">Quotations ({{ quotations|length }})</button>
+      <button type="button" data-proj-tab="payments" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900">Payments ({{ payments|length }})</button>
+      <button type="button" data-proj-tab="expenses" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900">Expenses ({{ expenses|length }})</button>
+      <button type="button" data-proj-tab="services" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900">Services ({{ billed_services|length }})</button>
+      <button type="button" data-proj-tab="activity" class="proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900">Activity</button>
+    </nav>
+  </div>
+
+  <!-- Tab 1: Overview -->
+  <div data-proj-panel="overview" class="proj-panel grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <div class="card p-5 space-y-3 text-sm">
+      <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Project Details</h3>
+      <div><span class="text-slate-500">Client:</span> <a href="{% url 'clients:detail' project.client.pk %}" class="text-blue-600 hover:underline font-medium">{{ project.client.display_name }}</a></div>
+      <div><span class="text-slate-500">Billing Type:</span> <span class="text-slate-900">{{ project.get_billing_type_display }}</span></div>
+      <div><span class="text-slate-500">Contract / Quoted Value:</span> <span class="text-slate-900 tabular-nums">{{ project.quoted_price|inr:currency_symbol }}</span></div>
+      <div><span class="text-slate-500">Hourly Rate:</span> <span class="text-slate-900 tabular-nums">{{ project.hourly_rate|inr:currency_symbol }}</span></div>
+      <div><span class="text-slate-500">Created:</span> <span class="text-slate-700">{{ project.created_at|date:"j M Y" }}</span> · <span class="text-slate-500">Updated:</span> <span class="text-slate-700">{{ project.updated_at|date:"j M Y" }}</span></div>
+    </div>
+    <div class="card p-5 space-y-2">
+      <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500">Project Notes</h3>
+      <p class="text-sm text-slate-700 whitespace-pre-line">{{ project.notes|default:"No notes added for this project yet." }}</p>
+    </div>
+  </div>
+
+  <!-- Tab 2: Invoices -->
+  <div data-proj-panel="invoices" class="proj-panel hidden card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Invoice #</th>
+            <th class="px-4 py-3 text-left">Issue Date</th>
+            <th class="px-4 py-3 text-left">Due Date</th>
+            <th class="px-4 py-3 text-left">Status</th>
+            <th class="px-4 py-3 text-right">Amount</th>
+            <th class="px-4 py-3 text-right">Paid</th>
+            <th class="px-4 py-3 text-right">Balance</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for inv in invoices %}
+          <tr>
+            <td class="px-4 py-3 font-medium"><a href="{% url 'invoicing:detail' inv.pk %}" class="hover:text-blue-600">{{ inv.invoice_number }}</a></td>
+            <td class="px-4 py-3 text-slate-500 tabular-nums">{{ inv.issue_date }}</td>
+            <td class="px-4 py-3 text-slate-500 tabular-nums">{{ inv.due_date|default:"—" }}</td>
+            <td class="px-4 py-3 text-xs">{{ inv.get_status_display }}</td>
+            <td class="px-4 py-3 text-right tabular-nums">{{ inv.grand_total|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-emerald-700">{{ inv.amount_paid|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-amber-700">{{ inv.balance_due|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap space-x-2 text-xs">
+              <a href="{% url 'invoicing:detail' inv.pk %}" class="text-slate-600 hover:underline">View</a>
+              <a href="{% url 'invoicing:pdf' inv.pk %}" class="text-blue-600 hover:underline">PDF</a>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">No invoices for this project.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 3: Quotations -->
+  <div data-proj-panel="quotations" class="proj-panel hidden card overflow-hidden">
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for qtn in quotations %}
+      <div class="px-5 py-3 flex items-center justify-between">
+        <div>
+          <a href="{% url 'quotations:detail' qtn.pk %}" class="font-medium text-slate-900 hover:text-blue-600">{{ qtn.quotation_number }}</a>
+          <p class="text-xs text-slate-500">{{ qtn.title|default:"Proposal" }} · {{ qtn.get_status_display }}</p>
+        </div>
+        <span class="tabular-nums font-medium">{{ qtn.grand_total|inr:currency_symbol }}</span>
+      </div>
+      {% empty %}
+      <p class="px-5 py-8 text-sm text-center text-slate-500">No quotations linked to this project.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Tab 4: Payments -->
+  <div data-proj-panel="payments" class="proj-panel hidden card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Date</th>
+            <th class="px-4 py-3 text-left">Invoice</th>
+            <th class="px-4 py-3 text-left">Method</th>
+            <th class="px-4 py-3 text-left">Reference</th>
+            <th class="px-4 py-3 text-right">Amount</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for pmt in payments %}
+          <tr>
+            <td class="px-4 py-3 tabular-nums text-slate-600">{{ pmt.payment_date }}</td>
+            <td class="px-4 py-3 font-medium"><a href="{% url 'invoicing:detail' pmt.invoice.pk %}" class="hover:text-blue-600">{{ pmt.invoice.invoice_number }}</a></td>
+            <td class="px-4 py-3 text-slate-600">{{ pmt.get_method_display }}</td>
+            <td class="px-4 py-3 font-mono text-xs text-slate-500">{{ pmt.transaction_reference|default:"—" }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-semibold text-emerald-700">{{ pmt.amount|inr:currency_symbol }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No payments recorded for this project.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 5: Expenses -->
+  <div data-proj-panel="expenses" class="proj-panel hidden card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="min-w-full divide-y divide-slate-200 text-sm">
+        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th class="px-4 py-3 text-left">Date</th>
+            <th class="px-4 py-3 text-left">Title</th>
+            <th class="px-4 py-3 text-left">Category</th>
+            <th class="px-4 py-3 text-left">Vendor</th>
+            <th class="px-4 py-3 text-right">Amount</th>
+            <th class="px-4 py-3 text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 bg-white">
+          {% for exp in expenses %}
+          <tr>
+            <td class="px-4 py-3 tabular-nums text-slate-500">{{ exp.expense_date }}</td>
+            <td class="px-4 py-3 font-medium text-slate-900">{{ exp.title }}</td>
+            <td class="px-4 py-3 text-slate-600">{{ exp.get_category_display }}</td>
+            <td class="px-4 py-3 text-slate-500">{{ exp.vendor|default:"—" }}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-rose-700">{{ exp.amount|inr:currency_symbol }}</td>
+            <td class="px-4 py-3 text-right text-xs">
+              {% if 'expenses.manage' in workspace_perms %}
+                <a href="{% url 'expenses:edit' exp.pk %}" class="text-blue-600 hover:underline">Edit</a>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No expenses logged for this project.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Tab 6: Services -->
+  <div data-proj-panel="services" class="proj-panel hidden card p-5">
+    <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">Services Billed on This Project</h3>
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for svc in billed_services %}
+        <div class="py-2.5 font-medium text-slate-900">{{ svc.items__service__name }}</div>
+      {% empty %}
+        <p class="text-sm text-slate-500">No catalogue services linked to this project's invoices yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Tab 7: Activity Timeline -->
+  <div data-proj-panel="activity" class="proj-panel hidden card divide-y divide-slate-100 text-sm">
+    {% for log in timeline %}
+    <div class="px-5 py-3 flex items-center justify-between gap-3">
+      <div>
+        <span class="font-medium text-slate-900">{{ log.action }}</span>
+        <span class="text-slate-600 ml-1">{{ log.description }}</span>
+        {% if log.user %}<span class="text-xs text-slate-400 ml-1">by {{ log.user.email|default:log.user.username }}</span>{% endif %}
+      </div>
+      <span class="text-xs text-slate-400 whitespace-nowrap">{{ log.created_at|date:"j M Y, H:i" }}</span>
+    </div>
+    {% empty %}
+    <p class="px-5 py-8 text-sm text-center text-slate-500">No activity recorded for this project yet.</p>
+    {% endfor %}
+  </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const btns = document.querySelectorAll('.proj-tab-btn');
+  const panels = document.querySelectorAll('.proj-panel');
+  function activate(name) {
+    btns.forEach(b => {
+      const active = b.dataset.projTab === name;
+      b.className = active
+        ? 'proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-slate-900 text-slate-900'
+        : 'proj-tab-btn px-4 py-2.5 font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-900';
+    });
+    panels.forEach(p => p.classList.toggle('hidden', p.dataset.projPanel !== name));
+  }
+  btns.forEach(b => b.addEventListener('click', () => activate(b.dataset.projTab)));
+  const initial = "{{ active_tab|escapejs }}";
+  if (initial && document.querySelector(`[data-proj-panel="${initial}"]`)) activate(initial);
+});
+</script>
 {% endblock %}

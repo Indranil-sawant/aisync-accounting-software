@@ -42,6 +42,12 @@
           <button type="submit" class="btn-secondary text-xs text-rose-600">Void</button>
         </form>
       {% endif %}
+      {% if 'invoices.delete' in workspace_perms and not invoice.payments.exists %}
+        <form method="post" action="{% url 'invoicing:delete' invoice.pk %}" onsubmit="return confirm('Permanently delete invoice {{ invoice.invoice_number }}?');">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Delete</button>
+        </form>
+      {% endif %}
     </div>
   </div>
 
@@ -151,6 +157,12 @@
             </form>
           {% endif %}
           <span class="font-medium text-emerald-700 tabular-nums">{{ pmt.amount|inr:currency_symbol }}</span>
+          {% if 'payments.manage_proofs' in workspace_perms %}
+            <form method="post" action="{% url 'payments:delete' pmt.pk %}" class="inline" onsubmit="return confirm('Delete this payment of {{ pmt.amount }}?');">
+              {% csrf_token %}
+              <button type="submit" class="text-xs text-rose-600 hover:underline">Delete</button>
+            </form>
+          {% endif %}
         </div>
       </div>
       {% empty %}

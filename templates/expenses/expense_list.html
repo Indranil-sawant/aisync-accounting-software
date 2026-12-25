@@ -27,11 +27,18 @@
     </div>
   </div>
 
-  <form method="get" class="flex gap-2">
+  <form method="get" class="flex flex-wrap gap-2">
     <select name="category" class="form-select max-w-[220px]">
       <option value="">All Categories</option>
       {% for val, label in category_choices %}
         <option value="{{ val }}" {% if category_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="project" class="form-select max-w-[200px]">
+      <option value="">All Projects</option>
+      <option value="unassigned" {% if project_filter == 'unassigned' %}selected{% endif %}>Unassigned Only</option>
+      {% for p in projects %}
+        <option value="{{ p.pk }}" {% if project_filter == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>
       {% endfor %}
     </select>
     <button type="submit" class="btn-secondary">Filter</button>
@@ -66,7 +73,13 @@
             </td>
             <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900">{{ exp.amount|inr:currency_symbol }}</td>
             <td class="px-4 py-3 text-right whitespace-nowrap space-x-2">
-              <a href="{% url 'expenses:edit' exp.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">Edit</a>
+              {% if 'expenses.manage' in workspace_perms %}
+                <a href="{% url 'expenses:edit' exp.pk %}" class="text-xs font-medium text-blue-600 hover:text-blue-800">Edit</a>
+                <form method="post" action="{% url 'expenses:delete' exp.pk %}" class="inline" onsubmit="return confirm('Delete this expense?');">
+                  {% csrf_token %}
+                  <button type="submit" class="text-xs font-medium text-rose-600 hover:text-rose-800">Delete</button>
+                </form>
+              {% endif %}
             </td>
           </tr>
           {% empty %}

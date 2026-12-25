@@ -270,3 +270,18 @@ def quotation_pdf(request, pk):
     disposition = 'inline' if request.GET.get('inline') == '1' else 'attachment'
     response['Content-Disposition'] = f'{disposition}; filename="{qtn.quotation_number}.pdf"'
     return response
+
+
+@login_required
+@workspace_permission_required('quotations.edit')
+@require_POST
+def quotation_delete(request, pk):
+    qtn = get_object_or_404(Quotation, pk=pk, workspace=request.workspace)
+    if qtn.status == Quotation.STATUS_CONVERTED:
+        messages.error(request, 'Converted quotations cannot be deleted.')
+        return redirect('quotations:detail', pk=qtn.pk)
+    num = qtn.quotation_number
+    qtn.delete()
+    ActivityLog.log(request.user, 'deleted', 'Quotation', pk, f'Deleted quotation {num}.', workspace=request.workspace)
+    messages.success(request, f'Quotation {num} deleted.')
+    return redirect('quotations:list')

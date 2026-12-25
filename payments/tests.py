@@ -234,6 +234,24 @@ class PaymentScreenshotStorageTests(TestCase):
         self.assertIsNone(pmt.screenshot_path)
         mock_delete.assert_called_once_with(new_path)
 
+    def test_delete_payment_reverts_invoice_balance_and_status(self):
+        pmt = Payment.objects.create(
+            workspace=self.ws,
+            invoice=self.invoice,
+            amount=Decimal('15000.00'),
+            method='upi',
+            uploaded_by=self.owner,
+        )
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.status, Invoice.STATUS_PAID)
+
+        del_resp = self.client.post(reverse('payments:delete', args=[pmt.pk]))
+        self.assertEqual(del_resp.status_code, 302)
+        self.invoice.refresh_from_db()
+        self.assertEqual(self.invoice.amount_paid, Decimal('0.00'))
+        self.assertEqual(self.invoice.balance_due, Decimal('15000.00'))
+        self.assertEqual(self.invoice.status, Invoice.STATUS_SENT)
+
     def test_path_traversal_rejected_by_storage_service(self):
         svc = SupabaseStorageService(bucket='payment-screenshots')
         with self.assertRaises(StorageServiceError):

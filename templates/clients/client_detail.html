@@ -21,6 +21,12 @@
         {% csrf_token %}
         <button type="submit" class="btn-secondary text-xs">{% if client.is_archived %}Restore{% else %}Archive{% endif %}</button>
       </form>
+      {% if 'clients.manage' in workspace_perms %}
+        <form method="post" action="{% url 'clients:delete' client.pk %}" onsubmit="return confirm('Delete client {{ client.display_name }}?');">
+          {% csrf_token %}
+          <button type="submit" class="btn-secondary text-xs text-rose-600">Delete</button>
+        </form>
+      {% endif %}
     </div>
   </div>
 
